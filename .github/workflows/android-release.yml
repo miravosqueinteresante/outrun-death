@@ -82,22 +82,25 @@ jobs:
           OUTRUN_KEY_PASSWORD: ${{ secrets.OUTRUN_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          # Ningún secreto configurado → fallback documentado a APK debug.
+          if [ -z "$OUTRUN_KEYSTORE_BASE64" ] && [ -z "$OUTRUN_KEYSTORE_PASSWORD" ] && [ -z "$OUTRUN_KEY_ALIAS" ] && [ -z "$OUTRUN_KEY_PASSWORD" ]; then
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Sin secretos de firma (OUTRUN_KEYSTORE_BASE64, OUTRUN_KEYSTORE_PASSWORD, OUTRUN_KEY_ALIAS, OUTRUN_KEY_PASSWORD). Se publicará el APK debug de prueba como ${APK_ASSET}."
+            exit 0
+          fi
+          # Alguno configurado: se exigen los 4 para firmar de verdad.
           missing=""
+          [ -z "$OUTRUN_KEYSTORE_BASE64" ] && missing="$missing OUTRUN_KEYSTORE_BASE64"
           [ -z "$OUTRUN_KEYSTORE_PASSWORD" ] && missing="$missing OUTRUN_KEYSTORE_PASSWORD"
           [ -z "$OUTRUN_KEY_ALIAS" ] && missing="$missing OUTRUN_KEY_ALIAS"
           [ -z "$OUTRUN_KEY_PASSWORD" ] && missing="$missing OUTRUN_KEY_PASSWORD"
-          # Ningún secreto configurado → fallback documentado a APK debug.
-          if [ -z "$OUTRUN_KEYSTORE_BASE64" ] && [ -z "$missing" ]; then
-            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Sin secretos de firma (OUTRUN_KEYSTORE_BASE64, OUTRUN_KEYSTORE_PASSWORD, OUTRUN_KEY_ALIAS, OUTRUN_KEY_PASSWORD). Se publicará el APK debug de prueba como ${APK_ASSET}."
-          elif [ -n "$OUTRUN_KEYSTORE_BASE64" ] && [ -z "$missing" ]; then
-            printf '%s' "$OUTRUN_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
-            echo "Keystore de release decodificado."
-          else
-            echo "::error::Configuración de firma incompleta. Faltan secretos:${missing}$( [ -z "$OUTRUN_KEYSTORE_BASE64" ] && echo ' OUTRUN_KEYSTORE_BASE64' ). Configura los 4 o ninguno (ver README)."
+          if [ -n "$missing" ]; then
+            echo "::error::Configuración de firma incompleta. Faltan secretos:${missing}. Configura los 4 o ninguno (ver README)."
             exit 1
           fi
+          printf '%s' "$OUTRUN_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+          echo "Keystore de release decodificado."
 
       - name: Build signed release APK
         if: steps.signing.outputs.has_keystore == 'true'
