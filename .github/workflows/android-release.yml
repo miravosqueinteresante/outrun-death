@@ -86,6 +86,7 @@ jobs:
           [ -z "$OUTRUN_KEYSTORE_PASSWORD" ] && missing="$missing OUTRUN_KEYSTORE_PASSWORD"
           [ -z "$OUTRUN_KEY_ALIAS" ] && missing="$missing OUTRUN_KEY_ALIAS"
           [ -z "$OUTRUN_KEY_PASSWORD" ] && missing="$missing OUTRUN_KEY_PASSWORD"
+          # Ningún secreto configurado → fallback documentado a APK debug.
           if [ -z "$OUTRUN_KEYSTORE_BASE64" ] && [ -z "$missing" ]; then
             echo "has_keystore=false" >> "$GITHUB_OUTPUT"
             echo "::warning::Sin secretos de firma (OUTRUN_KEYSTORE_BASE64, OUTRUN_KEYSTORE_PASSWORD, OUTRUN_KEY_ALIAS, OUTRUN_KEY_PASSWORD). Se publicará el APK debug de prueba como ${APK_ASSET}."
