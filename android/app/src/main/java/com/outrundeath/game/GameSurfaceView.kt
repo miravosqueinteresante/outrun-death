@@ -49,7 +49,9 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     private val inputState = InputState()
     private val frameInput = FrameInput()
     private val stateArray = IntArray(StateIndex.LEN)
+    private val eventBuffer = IntArray(MAX_EVENTS_PER_FRAME)
     private val hud = HudRenderer()
+    private val weaponRenderer = WeaponRenderer()
 
     private val joyBasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -224,6 +226,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 frameBuffer.rewind()
                 bitmap.copyPixelsFromBuffer(frameBuffer)
                 GameBridge.nativeState(stateArray)
+                GameBridge.nativeDrainEvents(eventBuffer)
                 gameOver = stateArray[StateIndex.GAME_OVER] != 0
                 val afterNative = System.nanoTime()
                 val canvas = lockCanvasSafely(holder)
@@ -249,13 +252,19 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                         TAG,
                         String.format(
                             Locale.US,
-                            "fps=%.1f avg=%.2fms (rust=%.2fms copy=%.2fms draw=%.2fms) worst=%.2fms",
+                            "fps=%.1f avg=%.2fms (rust=%.2fms copy=%.2fms draw=%.2fms) worst=%.2fms " +
+                                "| wave=%d combo=%d score=%d hp=%d kills=%d",
                             fpsFrames / seconds,
                             sumFrameMs / fpsFrames,
                             sumRustMs / fpsFrames,
                             sumCopyMs / fpsFrames,
                             sumDrawMs / fpsFrames,
                             worstFrameMs,
+                            stateArray[StateIndex.WAVE],
+                            stateArray[StateIndex.COMBO],
+                            stateArray[StateIndex.SCORE],
+                            stateArray[StateIndex.HP],
+                            stateArray[StateIndex.KILLS],
                         ),
                     )
                     fpsFrames = 0
@@ -321,6 +330,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 ch.toFloat(),
                 state[StateIndex.DASH_COOLDOWN_MS],
             )
+            weaponRenderer.draw(canvas, state)
         }
         hud.draw(canvas, state)
     }
@@ -480,6 +490,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
         private const val TARGET_FPS = 60
         private const val MAX_DT_MS = 50
+        private const val MAX_EVENTS_PER_FRAME = 32
         private const val JOIN_TIMEOUT_MS = 2_000L
         private const val SEED = 0xD3A7
         private const val TAG = "OutrunDeath"

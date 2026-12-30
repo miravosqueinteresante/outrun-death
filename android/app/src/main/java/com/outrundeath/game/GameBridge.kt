@@ -7,7 +7,7 @@ import java.nio.ByteBuffer
  * Debe coincidir con `Session::hud_state` en `core/src/ffi.rs`.
  */
 object StateIndex {
-    const val LEN = 9
+    const val LEN = 13
     const val WAVE = 0
     const val COMBO = 1
     const val COMBO_TIMER_MS = 2
@@ -17,6 +17,10 @@ object StateIndex {
     const val GAME_OVER = 6
     const val KILLS = 7
     const val ENEMIES_ALIVE = 8
+    const val FLASH_MS = 9
+    const val RECOIL_MS = 10
+    const val HIT_MARKER_MS = 11
+    const val HURT_FLASH_MS = 12
 }
 
 /**
@@ -62,4 +66,10 @@ object GameBridge {
 
     /** Escribe el snapshot de HUD en `out` según [StateIndex]. Sin alocaciones. */
     external fun nativeState(out: IntArray)
+
+    /**
+     * Copia los códigos de evento `EV_*` del último frame a `out` (capacidad ≥ 32)
+     * y vacía la cola. Devuelve cuántos eventos escribió. Base de audio/hápticos (Task 14).
+     */
+    external fun nativeDrainEvents(out: IntArray): Int
 }

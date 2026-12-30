@@ -2,11 +2,12 @@
 //! proyectiles. Toda la lógica es determinista y no depende del render.
 
 use crate::config::{
-    BARREL_EXPLOSION_DAMAGE, BARREL_EXPLOSION_RADIUS, BARREL_HP, BARREL_RADIUS, EYE_FIRE_INTERVAL_MS,
-    EYE_HP, EYE_INITIAL_DELAY_MIN_MS, EYE_INITIAL_DELAY_SPAN_MS, EYE_PROJECTILE_DAMAGE,
-    EYE_PROJECTILE_SPEED, EYE_RADIUS, EYE_RETRY_MS, HIT_FLASH_MS, IMP_ATTACK_COOLDOWN_MS,
-    IMP_ATTACK_RANGE, IMP_DAMAGE, IMP_HP, IMP_RADIUS, IMP_SPEED, PLAYER_RADIUS, PROJECTILE_RADIUS,
-    PROJECTILE_TTL_MS,
+    BARREL_EXPLOSION_DAMAGE, BARREL_EXPLOSION_RADIUS, BARREL_HP, BARREL_RADIUS, EV_EXPLOSION,
+    EV_HIT, EV_HURT, EYE_FIRE_INTERVAL_MS, EYE_HP, EYE_INITIAL_DELAY_MIN_MS,
+    EYE_INITIAL_DELAY_SPAN_MS, EYE_PROJECTILE_DAMAGE, EYE_PROJECTILE_SPEED, EYE_RADIUS,
+    EYE_RETRY_MS, HIT_FLASH_MS, HURT_FLASH_MS, IMP_ATTACK_COOLDOWN_MS, IMP_ATTACK_RANGE,
+    IMP_DAMAGE, IMP_HP, IMP_RADIUS, IMP_SPEED, PARTICLE_COUNT_EXPLOSION, PARTICLE_COUNT_HIT,
+    PLAYER_RADIUS, PROJECTILE_RADIUS, PROJECTILE_TTL_MS,
 };
 use crate::map::move_with_slide;
 use crate::raycast::cast_ray;
@@ -105,12 +106,14 @@ impl GameState {
         self.entities.len() - 1
     }
 
-    /// Resta vida al jugador sin bajar de 0.
+    /// Resta vida al jugador sin bajar de 0; activa flash de daño y evento.
     pub fn damage_player(&mut self, amount: i32) {
         if amount <= 0 {
             return;
         }
         self.player.hp = (self.player.hp - amount).max(0);
+        self.feedback.hurt_flash_ms = HURT_FLASH_MS;
+        self.events.push(EV_HURT);
     }
 
     /// Actualiza IA de entidades: Imp persigue/golpea, Ojo dispara, Barril estático.
@@ -260,6 +263,8 @@ impl GameState {
             self.entities[first_barrel].y,
         )];
         while let Some((bx, by)) = pending.pop() {
+            self.events.push(EV_EXPLOSION);
+            self.spawn_sparks(bx, by, PARTICLE_COUNT_EXPLOSION);
             let pdx = self.player.x - bx;
             let pdy = self.player.y - by;
             let pdmg = explosion_damage((pdx * pdx + pdy * pdy).sqrt());
@@ -279,9 +284,9 @@ impl GameState {
         }
     }
 
-    /// Disparo hitscan a lo largo de la mirada del jugador (centro de la mira).
-    /// Devuelve el índice de la entidad golpeada, si alguna.
-    pub fn hitscan(&mut self, max_range: f32, damage: i32) -> Option<usize> {
+    /// Mejor entidad que cruza el rayo central de la mirada antes de una pared.
+    /// Es el criterio del auto-fire: mismo hit-test que el hitscan.
+    pub fn find_aim_target(&self, max_range: f32) -> Option<usize> {
         let px = self.player.x;
         let py = self.player.y;
         let (dx, dy) = (self.player.angle.cos(), self.player.angle.sin());
@@ -304,8 +309,16 @@ impl GameState {
                 best = Some((i, along));
             }
         }
+        best.map(|(i, _)| i)
+    }
 
-        let (index, _) = best?;
+    /// Disparo hitscan a lo largo de la mirada del jugador (centro de la mira).
+    /// Genera chispas y evento de impacto. Devuelve el índice de la entidad golpeada.
+    pub fn hitscan(&mut self, max_range: f32, damage: i32) -> Option<usize> {
+        let index = self.find_aim_target(max_range)?;
+        let (x, y) = (self.entities[index].x, self.entities[index].y);
+        self.spawn_sparks(x, y, PARTICLE_COUNT_HIT);
+        self.events.push(EV_HIT);
         self.damage_entity(index, damage);
         Some(index)
     }
@@ -341,6 +354,8 @@ mod tests {
     #[test]
     fn imp_chases_player_and_attacks_on_contact() {
         let mut s = state_without_waves();
+        // Mirar al oeste: el Imp viene por la espalda y el auto-fire no interfiere.
+        s.player.angle = std::f32::consts::PI;
         s.spawn_entity(EntityKind::Imp, 10.5, 7.5);
         // 30 ticks de 16 ms = 0.48 s → avanza 2.3 * 0.48 = 1.104 celdas.
         for _ in 0..30 {
@@ -364,6 +379,7 @@ mod tests {
     #[test]
     fn imp_respects_attack_cooldown() {
         let mut s = state_without_waves();
+        s.player.angle = std::f32::consts::PI; // sin auto-fire
         s.spawn_entity(EntityKind::Imp, 7.5 + 0.55, 7.5);
         s.update(InputFrame::default(), 16);
         assert_eq!(s.player.hp, MAX_HP - IMP_DAMAGE);
@@ -402,6 +418,7 @@ mod tests {
     #[test]
     fn eye_fires_slow_projectile_that_damages_player() {
         let mut s = state_without_waves();
+        s.player.angle = std::f32::consts::PI; // sin auto-fire
         s.spawn_entity(EntityKind::Eye, 10.5, 7.5);
         s.entities[0].fire_cooldown_ms = 0;
         s.update(InputFrame::default(), 16);
@@ -434,6 +451,7 @@ mod tests {
     #[test]
     fn projectile_despawns_on_wall_without_hitting_player() {
         let mut s = state_without_waves();
+        s.player.angle = std::f32::consts::PI; // sin auto-fire
         s.spawn_entity(EntityKind::Eye, 10.5, 7.5);
         s.entities[0].fire_cooldown_ms = 0;
         s.update(InputFrame::default(), 16);

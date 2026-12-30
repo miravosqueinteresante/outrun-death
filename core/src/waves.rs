@@ -5,9 +5,9 @@
 //! oleada.
 
 use crate::config::{
-    COMBO_TIMEOUT_MS, MAP_SIZE, MIN_SPAWN_DISTANCE, ORB_HEAL, ORB_PICKUP_RADIUS, SCORE_BARREL,
-    SCORE_EYE, SCORE_IMP, SPAWN_ATTEMPTS, SPAWN_INTERVAL_MS, WAVE_FIRST_SPAWN_DELAY_MS,
-    WAVE_INTERMISSION_MS,
+    COMBO_TIMEOUT_MS, EV_PICKUP, EV_WAVE, MAP_SIZE, MIN_SPAWN_DISTANCE, ORB_HEAL,
+    ORB_PICKUP_RADIUS, SCORE_BARREL, SCORE_EYE, SCORE_IMP, SPAWN_ATTEMPTS, SPAWN_INTERVAL_MS,
+    WAVE_FIRST_SPAWN_DELAY_MS, WAVE_INTERMISSION_MS,
 };
 use crate::entities::EntityKind;
 use crate::state::GameState;
@@ -138,6 +138,7 @@ impl GameState {
             if self.wave_intermission_ms == 0 {
                 self.wave += 1;
                 self.setup_wave();
+                self.events.push(EV_WAVE);
             }
             return;
         }
@@ -207,6 +208,7 @@ impl GameState {
         });
         if heal_total > 0 {
             self.player.hp = (self.player.hp + heal_total).min(crate::config::MAX_HP);
+            self.events.push(EV_PICKUP);
         }
     }
 }
@@ -236,9 +238,10 @@ mod tests {
     fn wave_spawns_all_enemies_deterministically() {
         fn run() -> GameState {
             let mut s = GameState::new(42);
-            // ~4 s sin input: la oleada 1 (4 enemigos) aparece entre 0.6 s y 2.6 s.
+            // Solo el spawner (~4 s): la oleada 1 (4 enemigos) aparece entre 0.6 y 2.6 s.
+            // Aislado de combate para que el auto-fire no interfiera con el conteo.
             for _ in 0..250 {
-                s.update(InputFrame::default(), 16);
+                s.update_waves(16);
             }
             s
         }

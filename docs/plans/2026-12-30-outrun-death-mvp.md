@@ -205,18 +205,18 @@ Toolchain (Rust, targets, cargo-ndk, NDK)
 **Description:** Auto-fire cuando un enemigo cruza la mira horizontal; viewmodel de escopeta 2D abajo al centro con retroceso y fogonazo; flash de impacto, partículas de chispas; eventos de Rust para disparo/impacto/explosión.
 
 **Acceptance criteria:**
-- [ ] Auto-fire dispara solo con enemigo en la mira; daña y mata.
-- [ ] Retroceso, fogonazo, flash y partículas visibles; no afectan el frame budget.
-- [ ] Eventos de sonido/vibración expuestos para Task 14.
+- [x] Auto-fire dispara solo con enemigo en la mira; daña y mata: `find_aim_target` (mismo hit-test que hitscan) + cadencia 280 ms, daño 12. Tests de "solo con enemigo en la mira", cooldown, muerte, barriles y bot que despeja la oleada 1 y llega a la oleada 2.
+- [x] Retroceso, fogonazo, flash y partículas visibles; no afectan el frame budget: `WeaponRenderer` (escopeta 2D, fogonazo pulsante, hit marker, flash rojo en bordes con Canvas y paths reutilizables) + chispas deterministas en el framebuffer (6 por impacto, 18 por explosión). En Xiaomi: Rust ~2,1-2,8 ms, ~60 fps; viewmodel verificado por píxeles en captura; `kills=1 score=75 combo=1` por telemetría.
+- [x] Eventos de sonido/vibración expuestos para Task 14: códigos `EV_*` (SHOT, HIT, EXPLOSION, HURT, DASH, PICKUP, GAME_OVER, WAVE) en `events`, drenados por `nativeDrainEvents(IntArray): Int`; timers en `nativeState` (flash/recoil/hit_marker/hurt_flash).
 
-**Verification:** `cargo test` (auto-fire/impacto) + prueba visual/manual.
+**Verification:** `cargo test` (67 tests) + telemetría/capturas en dispositivo.
 **Dependencies:** Tasks 9, 10, 11.
-**Files likely touched:** `core/src/state.rs`, `entities.rs`, `ffi.rs`; `HudRenderer.kt`/`GameSurfaceView.kt`.
-**Estimated scope:** L (dividir: lógica de disparo vs presentación de viewmodel/partículas).
+**Files likely touched:** `core/src/combat.rs`, `state.rs`, `entities.rs`, `ffi.rs`, `raycast.rs`; `WeaponRenderer.kt`, `HudRenderer.kt`, `GameSurfaceView.kt`.
+**Estimated scope:** L (dividida en lógica de disparo y presentación del viewmodel/partículas).
 
 ### Checkpoint: Core playable
-- [ ] Se puede jugar una run completa en dispositivo/emulador.
-- [ ] Tests Rust verdes; APK debug funcional; revisión con el humano.
+- [x] Se puede jugar una run completa en dispositivo/emulador: oleada 1 → auto-fire/bajas/daño → game over → reinicio verificado en Xiaomi; bot determinista despeja la oleada 1 y alcanza la oleada 2 (test).
+- [x] Tests Rust verdes (67); APK debug funcional (~1,68 MB); pendiente revisión con el humano antes de Phase 2.
 
 ---
 

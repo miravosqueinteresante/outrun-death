@@ -13,6 +13,7 @@
 //! - `nativeFrameBuffer(): ByteBuffer` (directo, 320*180*4 bytes RGBA)
 //! - `nativeDashCooldownMs(): Int` (ms restantes de cooldown; 0 = dash listo)
 //! - `nativeState(out: IntArray)` (snapshot de HUD, layout `STATE_LEN`)
+//! - `nativeDrainEvents(out: IntArray): Int` (códigos `EV_*` del último frame)
 
 use std::sync::Mutex;
 
@@ -24,7 +25,10 @@ use crate::raycast::FrameBuffer;
 use crate::state::{GameState, InputFrame};
 
 /// Número de enteros del snapshot de HUD (`nativeState`).
-pub const STATE_LEN: usize = 9;
+pub const STATE_LEN: usize = 13;
+
+/// Capacidad máxima de eventos drenados por frame (`nativeDrainEvents`).
+pub const MAX_EVENTS_PER_FRAME: usize = 32;
 
 /// Sesión nativa: estado determinista + framebuffer preasignado.
 pub struct Session {
@@ -42,7 +46,8 @@ impl Session {
 
     /// Snapshot de HUD en un array fijo (sin alocaciones en el camino caliente).
     /// Layout: [wave, combo, combo_timer_ms, score, hp, dash_cooldown_ms,
-    /// game_over(0/1), kills, enemies_alive].
+    /// game_over(0/1), kills, enemies_alive, flash_ms, recoil_ms, hit_marker_ms,
+    /// hurt_flash_ms].
     pub fn hud_state(&self) -> [jint; STATE_LEN] {
         let s = &self.state;
         [
@@ -55,7 +60,21 @@ impl Session {
             jint::from(s.game_over),
             s.kills as jint,
             s.enemies_alive() as jint,
+            s.feedback.flash_ms as jint,
+            s.feedback.recoil_ms as jint,
+            s.feedback.hit_marker_ms as jint,
+            s.feedback.hurt_flash_ms as jint,
         ]
+    }
+
+    /// Copia los eventos del último frame a `out` y vacía la cola.
+    pub fn drain_events(&mut self, out: &mut [jint]) -> usize {
+        let n = self.state.events.len().min(out.len());
+        for (slot, ev) in out.iter_mut().zip(self.state.events.drain(..n)) {
+            *slot = jint::from(ev);
+        }
+        self.state.events.clear();
+        n
     }
 
     pub fn update(&mut self, input: InputFrame, dt_ms: u32) {
@@ -221,6 +240,32 @@ pub extern "system" fn Java_com_outrundeath_game_GameBridge_nativeState<'local>(
     let _ = env.set_int_array_region(&out, 0, &values);
 }
 
+/// `GameBridge.nativeDrainEvents(out: IntArray): Int` — copia los códigos `EV_*`
+/// generados en el último frame y vacía la cola. Devuelve cuántos se copiaron.
+/// `out` debe tener capacidad ≥ `MAX_EVENTS_PER_FRAME` (32).
+#[no_mangle]
+pub extern "system" fn Java_com_outrundeath_game_GameBridge_nativeDrainEvents<'local>(
+    env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    out: JIntArray<'local>,
+) -> jint {
+    let mut buf = [0; MAX_EVENTS_PER_FRAME];
+    let count = {
+        let mut guard = match SESSION.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        match guard.as_deref_mut() {
+            Some(session) => session.drain_events(&mut buf),
+            None => 0,
+        }
+    };
+    if count > 0 {
+        let _ = env.set_int_array_region(&out, 0, &buf[..count]);
+    }
+    count as jint
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -265,6 +310,8 @@ mod tests {
         assert_eq!(hud[6], 0); // game over
         assert_eq!(hud[7], 0); // kills
         assert_eq!(hud[8], 0); // enemies alive
+        assert_eq!(hud.len(), STATE_LEN);
+        assert_eq!(&hud[9..13], &[0, 0, 0, 0]); // flash, recoil, hit marker, hurt flash
 
         // Dash activa cooldown y el HUD lo refleja.
         session.update(
@@ -281,6 +328,41 @@ mod tests {
         session.update(InputFrame::default(), 16);
         assert_eq!(session.hud_state()[6], 1);
         assert_eq!(session.hud_state()[4], 0);
+    }
+
+    #[test]
+    fn events_are_exposed_and_drained() {
+        use crate::config::{EV_DASH, EV_HIT, EV_SHOT};
+        use crate::entities::EntityKind;
+
+        let mut session = Session::new(7);
+        session.update(
+            InputFrame {
+                dash: true,
+                ..InputFrame::default()
+            },
+            16,
+        );
+        let mut out = [0; MAX_EVENTS_PER_FRAME];
+        let n = session.drain_events(&mut out);
+        assert_eq!(n, 1);
+        assert_eq!(out[0], jint::from(EV_DASH));
+        // La cola quedó vacía tras drenar.
+        assert_eq!(session.drain_events(&mut out), 0);
+
+        // Auto-fire con un Imp en la mira → eventos SHOT + HIT y timers de feedback.
+        session.state.pending_imps = 0;
+        session.state.pending_eyes = 0;
+        session.state.pending_barrels = 0;
+        session.state.spawn_entity(EntityKind::Imp, 10.5, 7.5);
+        session.update(InputFrame::default(), 16);
+        let n = session.drain_events(&mut out);
+        assert_eq!(&out[..n], &[jint::from(EV_SHOT), jint::from(EV_HIT)]);
+        let hud = session.hud_state();
+        assert!(hud[9] > 0, "flash_ms");
+        assert!(hud[10] > 0, "recoil_ms");
+        assert!(hud[11] > 0, "hit_marker_ms");
+        assert_eq!(hud[12], 0, "hurt_flash_ms");
     }
 
     #[test]

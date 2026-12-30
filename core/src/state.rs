@@ -1,8 +1,9 @@
 //! Máquina de estados determinista del juego.
 
+use crate::combat::{Particle, WeaponFeedback};
 use crate::config::{
-    DASH_COOLDOWN_MS, DASH_DURATION_MS, DASH_SPEED, MAX_HP, MAX_TURN_PER_FRAME, MOVE_SPEED,
-    PLAYER_RADIUS,
+    DASH_COOLDOWN_MS, DASH_DURATION_MS, DASH_SPEED, EV_DASH, EV_GAME_OVER, MAX_HP,
+    MAX_TURN_PER_FRAME, MOVE_SPEED, PLAYER_RADIUS,
 };
 use crate::entities::{Entity, Projectile};
 use crate::map::{move_with_slide, Map};
@@ -36,6 +37,8 @@ pub struct Player {
     /// Dirección fijada al iniciar el dash (vector unitario).
     pub dash_dx: f32,
     pub dash_dy: f32,
+    /// Milisegundos restantes hasta el próximo disparo automático.
+    pub fire_cooldown_ms: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +49,11 @@ pub struct GameState {
     pub entities: Vec<Entity>,
     pub projectiles: Vec<Projectile>,
     pub orbs: Vec<Orb>,
+    pub particles: Vec<Particle>,
+    /// Timers de feedback del arma/jugador para el render de Android.
+    pub feedback: WeaponFeedback,
+    /// Cola de eventos del frame (códigos `EV_*`); la drena la capa Android.
+    pub events: Vec<u8>,
     pub wave: u32,
     /// Bajas encadenadas en la ventana de combo (multiplicador = combo, mín 1).
     pub combo: u32,
@@ -79,10 +87,14 @@ impl GameState {
                 dash_cooldown_ms: 0,
                 dash_dx: 0.0,
                 dash_dy: 0.0,
+                fire_cooldown_ms: 0,
             },
             entities: Vec::new(),
             projectiles: Vec::new(),
             orbs: Vec::new(),
+            particles: Vec::new(),
+            feedback: WeaponFeedback::default(),
+            events: Vec::new(),
             wave: 1,
             combo: 0,
             combo_timer_ms: 0,
@@ -106,6 +118,8 @@ impl GameState {
         if self.game_over || dt_ms == 0 {
             return;
         }
+        // Los eventos son salida de este frame: se regeneran en cada update.
+        self.events.clear();
         let dt = dt_ms as f32 / 1000.0;
 
         // Giro horizontal (sin eje vertical): `turn` ya es el delta en radianes del frame.
@@ -140,6 +154,7 @@ impl GameState {
             self.player.dash_dy = dy;
             self.player.dash_timer_ms = DASH_DURATION_MS;
             self.player.dash_cooldown_ms = DASH_COOLDOWN_MS;
+            self.events.push(EV_DASH);
         }
 
         if self.player.dash_timer_ms > 0 {
@@ -152,15 +167,18 @@ impl GameState {
             self.move_player(world_x * dist, world_y * dist);
         }
 
-        // Oleadas, entidades, proyectiles, orbes, combo y limpieza de muertos.
+        // Oleadas, entidades, proyectiles, arma, partículas, orbes, combo y limpieza.
         self.update_waves(dt_ms);
         self.update_entities(dt_ms, dt);
         self.update_projectiles(dt_ms, dt);
+        self.update_weapon(dt_ms);
+        self.update_particles(dt_ms, dt);
         self.update_orbs();
         self.update_combo(dt_ms);
         self.cleanup_dead();
         if self.player.hp <= 0 {
             self.game_over = true;
+            self.events.push(EV_GAME_OVER);
         }
     }
 

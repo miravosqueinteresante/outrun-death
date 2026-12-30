@@ -65,9 +65,42 @@ pub const BARREL_EXPLOSION_DAMAGE: i32 = 45;
 /// Milisegundos que una entidad se ve en blanco tras recibir daño.
 pub const HIT_FLASH_MS: u32 = 90;
 
-/// Escopeta (hitscan): alcance máximo y daño por disparo (para Task 12).
+/// Escopeta (hitscan): alcance máximo, daño por disparo y cadencia del auto-fire.
 pub const SHOTGUN_RANGE: f32 = 24.0;
 pub const SHOTGUN_DAMAGE: i32 = 12;
+pub const SHOTGUN_COOLDOWN_MS: u32 = 280;
+
+// --- Feedback del arma y partículas ---------------------------------------------
+
+/// Duración del fogonazo en pantalla tras disparar.
+pub const SHOT_FLASH_MS: u32 = 70;
+/// Duración del retroceso del viewmodel.
+pub const SHOT_RECOIL_MS: u32 = 170;
+/// Duración del hit marker en el centro.
+pub const HIT_MARKER_MS: u32 = 100;
+/// Duración del flash rojo de daño recibido.
+pub const HURT_FLASH_MS: u32 = 130;
+
+/// Chispas por impacto y por explosión.
+pub const PARTICLE_COUNT_HIT: u32 = 6;
+pub const PARTICLE_COUNT_EXPLOSION: u32 = 18;
+pub const PARTICLE_SPEED_MIN: f32 = 1.5;
+pub const PARTICLE_SPEED_MAX: f32 = 3.5;
+pub const PARTICLE_TTL_MIN_MS: u32 = 140;
+pub const PARTICLE_TTL_MAX_MS: u32 = 320;
+/// Tamaño en celdas de una chispa (billboard 2×2).
+pub const PARTICLE_WORLD_SIZE: f32 = 0.075;
+
+// --- Eventos para la capa Android (audio/hápticos en Task 14) -------------------
+
+pub const EV_SHOT: u8 = 1;
+pub const EV_HIT: u8 = 2;
+pub const EV_EXPLOSION: u8 = 3;
+pub const EV_HURT: u8 = 4;
+pub const EV_DASH: u8 = 5;
+pub const EV_PICKUP: u8 = 6;
+pub const EV_GAME_OVER: u8 = 7;
+pub const EV_WAVE: u8 = 8;
 
 // --- Oleadas, combo, score y orbes ----------------------------------------------
 

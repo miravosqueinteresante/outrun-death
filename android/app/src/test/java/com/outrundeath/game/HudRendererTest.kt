@@ -26,8 +26,8 @@ class HudRendererTest {
 
     @Test
     fun stateIndexLayoutMatchesFfiContract() {
-        assertEquals(9, StateIndex.LEN)
-        val sample = intArrayOf(3, 4, 1500, 2600, 72, 0, 1, 7, 5)
+        assertEquals(13, StateIndex.LEN)
+        val sample = intArrayOf(3, 4, 1500, 2600, 72, 0, 1, 7, 5, 70, 160, 90, 0)
         assertEquals(3, sample[StateIndex.WAVE])
         assertEquals(4, sample[StateIndex.COMBO])
         assertEquals(1500, sample[StateIndex.COMBO_TIMER_MS])
@@ -37,5 +37,9 @@ class HudRendererTest {
         assertEquals(1, sample[StateIndex.GAME_OVER])
         assertEquals(7, sample[StateIndex.KILLS])
         assertEquals(5, sample[StateIndex.ENEMIES_ALIVE])
+        assertEquals(70, sample[StateIndex.FLASH_MS])
+        assertEquals(160, sample[StateIndex.RECOIL_MS])
+        assertEquals(90, sample[StateIndex.HIT_MARKER_MS])
+        assertEquals(0, sample[StateIndex.HURT_FLASH_MS])
     }
 }

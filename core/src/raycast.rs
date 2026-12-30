@@ -4,7 +4,7 @@
 //! `cast_ray` devuelve distancia perpendicular a la cámara (sin efecto ojo de pez).
 //! Las entidades se dibujan como billboards 2D procedurales con z-buffer por columna.
 
-use crate::config::{FOV, ORB_WORLD_SIZE, VIEW_H, VIEW_W};
+use crate::config::{FOV, ORB_WORLD_SIZE, PARTICLE_WORLD_SIZE, VIEW_H, VIEW_W};
 use crate::entities::EntityKind;
 use crate::map::Map;
 use crate::state::GameState;
@@ -150,6 +150,8 @@ fn entity_pattern(kind: EntityKind) -> [&'static str; SPRITE_N] {
 const PROJECTILE_PATTERN: [&str; 4] = [".WW.", "WYYW", "WYYW", ".WW."];
 /// Orbe de energía: verde con núcleo blanco.
 const ORB_PATTERN: [&str; 4] = [".GG.", "GWWG", "GWWG", ".GG."];
+/// Chispa de impacto (billboard 2×2 amarillo).
+const PARTICLE_PATTERN: [&str; 2] = ["YY", "YY"];
 
 /// Color RGB de un carácter de sprite; `None` = píxel transparente.
 #[inline]
@@ -315,6 +317,25 @@ impl FrameBuffer {
                 &ORB_PATTERN,
                 4,
                 ORB_WORLD_SIZE,
+                false,
+                true,
+            );
+        }
+        for particle in &state.particles {
+            self.draw_sprite(
+                player.x,
+                player.y,
+                dir_x,
+                dir_y,
+                plane_x,
+                plane_y,
+                inv_det,
+                focal,
+                particle.x,
+                particle.y,
+                &PARTICLE_PATTERN,
+                2,
+                PARTICLE_WORLD_SIZE,
                 false,
                 true,
             );
