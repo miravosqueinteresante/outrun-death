@@ -1,33 +1,33 @@
-﻿# Spec: Outrun Death â€” MVP (Arena FPS Android con nÃºcleo Rust)
+# Spec: Outrun Death — MVP (Arena FPS Android con núcleo Rust)
 
 ## Objective
-Construir el MVP jugable de **Outrun Death**: un FPS de arena retro para Android, offline-first, con partidas de 45â€“90 segundos, raycasting 2D DDA a 60 FPS, controles tÃ¡ctiles sin fricciÃ³n y feedback arcade; con **nÃºcleo determinista en Rust** y **capa Android en Kotlin/Canvas**, APK < 5 MB, distribuido vÃ­a GitHub Releases y presentado en GitHub Pages.
+Construir el MVP jugable de **Outrun Death**: un FPS de arena retro para Android, offline-first, con partidas de 45–90 segundos, raycasting 2D DDA a 60 FPS, controles táctiles sin fricción y feedback arcade; con **núcleo determinista en Rust** y **capa Android en Kotlin/Canvas**, APK < 5 MB, distribuido vía GitHub Releases y presentado en GitHub Pages.
 
-**Usuario:** jugador mÃ³vil que busca acciÃ³n arcade inmediata en sesiones cortas.
+**Usuario:** jugador móvil que busca acción arcade inmediata en sesiones cortas.
 
-**Ã‰xito del MVP:**
+**Éxito del MVP:**
 - Se puede jugar una run completa en un dispositivo Android: moverse/strafear, girar, auto-fire, dash, matar Imp/Ojo/Barril, encadenar combo, sobrevivir oleadas, morir y reiniciar al instante.
 - El APK release pesa **< 5 MB**.
-- El juego corre a **60 FPS** (frame time â‰¤ 16,6 ms) en un dispositivo Android medio.
-- La mÃ¡quina de estados se prueba de forma determinista con `cargo test`.
+- El juego corre a **60 FPS** (frame time ≤ 16,6 ms) en un dispositivo Android medio.
+- La máquina de estados se prueba de forma determinista con `cargo test`.
 - La landing de GitHub Pages presenta el juego y descarga el APK desde GitHub Releases.
 
 ## Assumptions (a confirmar si algo no coincide)
-1. Repositorio GitHub pÃºblico: `miravosqueinteresante/outrun-death`; Pages en `https://miravosqueinteresante.github.io/outrun-death/`; no hay juego web online.
+1. Repositorio GitHub público: `miravosqueinteresante/outrun-death`; Pages en `https://miravosqueinteresante.github.io/outrun-death/`; no hay juego web online.
 2. Application ID: `com.outrundeath.game`; `minSdk 26`, `compileSdk 37.1`, `targetSdk 36`.
 3. MVP solo `arm64-v8a` (si el APK queda holgado, se agrega `armeabi-v7a`).
-4. Sin Compose ni librerÃ­as Android pesadas: `SurfaceView`/`Canvas` + APIs oficiales.
-5. Sin assets externos: texturas/sprites procedurales y audio sintetizado por cÃ³digo (osciladores/ruido).
-6. Pantalla en orientaciÃ³n **landscape** (arena FPS horizontal); se ignora el eje vertical de cÃ¡mara.
-7. Rust se instala localmente (stable) + targets Android + `cargo-ndk`; NDK se instala vÃ­a `sdkmanager`/Android CLI.
-8. Nombre **Outrun Death** es de trabajo; la verificaciÃ³n de marca/tiendas queda pendiente.
+4. Sin Compose ni librerías Android pesadas: `SurfaceView`/`Canvas` + APIs oficiales.
+5. Sin assets externos: texturas/sprites procedurales y audio sintetizado por código (osciladores/ruido).
+6. Pantalla en orientación **landscape** (arena FPS horizontal); se ignora el eje vertical de cámara.
+7. Rust se instala localmente (stable) + targets Android + `cargo-ndk`; NDK se instala vía `sdkmanager`/Android CLI.
+8. Nombre **Outrun Death** es de trabajo; la verificación de marca/tiendas queda pendiente.
 
 ## Tech Stack
-- **NÃºcleo:** Rust (stable, ediciÃ³n 2021/2024) â€” crate `outrun-core`, `crate-type = ["cdylib", "rlib"]`.
+- **Núcleo:** Rust (stable, edición 2021/2024) — crate `outrun-core`, `crate-type = ["cdylib", "rlib"]`.
 - **Android:** Kotlin + Android Views (`SurfaceView`, `Canvas`, `Choreographer`), Gradle (wrapper), AGP 9.5.3, JDK 21; `cargo-ndk` para compilar `.so`; NDK LTS instalado por SDK Manager.
-- **Rust crates:** mÃ­nimos; JNI solo si hace falta (`jni` crate o FFI C con `#[no_mangle] extern "C"`); sin motores grÃ¡ficos.
+- **Rust crates:** mínimos; JNI solo si hace falta (`jni` crate o FFI C con `#[no_mangle] extern "C"`); sin motores gráficos.
 - **CI/CD:** GitHub Actions (`pages.yml`, `android-release.yml`).
-- **Landing:** HTML + CSS + JS estÃ¡tico en `site/`.
+- **Landing:** HTML + CSS + JS estático en `site/`.
 
 ## Commands
 ```bash
@@ -55,52 +55,52 @@ gh release view --repo miravosqueinteresante/outrun-death
 ## Project Structure
 ```
 Shooter/
-â”œâ”€â”€ contexto_del_proyecto_outrun_death.md
-â”œâ”€â”€ docs/
-â”‚   â”œâ”€â”€ decisions/
-â”‚   â”‚   â”œâ”€â”€ ADR-001-nombre-de-trabajo-outrun-death.md
-â”‚   â”‚   â””â”€â”€ ADR-002-arquitectura-rust-kotlin.md
-â”‚   â”œâ”€â”€ specs/2026-12-30-outrun-death-mvp.md
-â”‚   â””â”€â”€ plans/2026-12-30-outrun-death-mvp.md
-â”œâ”€â”€ core/                                  # Rust
-â”‚   â”œâ”€â”€ Cargo.toml
-â”‚   â””â”€â”€ src/
-â”‚       â”œâ”€â”€ lib.rs                         # API pÃºblica + tests
-â”‚       â”œâ”€â”€ state.rs                       # GameState, tick determinista
-â”‚       â”œâ”€â”€ config.rs                      # constantes de balance
-â”‚       â”œâ”€â”€ map.rs                         # arena 16x16, colisiÃ³n
-â”‚       â”œâ”€â”€ player.rs                      # movimiento, dash, vida
-â”‚       â”œâ”€â”€ entities.rs                    # Imp, Ojo/Torreta, Barril, proyectiles
-â”‚       â”œâ”€â”€ waves.rs                       # oleadas, spawner, combo, score
-â”‚       â”œâ”€â”€ raycast.rs                     # DDA + framebuffer 320x180
-â”‚       â””â”€â”€ ffi.rs                         # API C/JNI mÃ­nima
-â”œâ”€â”€ android/                               # Gradle/Kotlin
-â”‚   â”œâ”€â”€ settings.gradle.kts
-â”‚   â”œâ”€â”€ build.gradle.kts
-â”‚   â”œâ”€â”€ gradle/libs.versions.toml
-â”‚   â””â”€â”€ app/
-â”‚       â”œâ”€â”€ build.gradle.kts
-â”‚       â””â”€â”€ src/main/
-â”‚           â”œâ”€â”€ AndroidManifest.xml
-â”‚           â”œâ”€â”€ java/com/outrundeath/game/
-â”‚           â”‚   â”œâ”€â”€ MainActivity.kt
-â”‚           â”‚   â”œâ”€â”€ GameSurfaceView.kt     # SurfaceView + Canvas + loop
-â”‚           â”‚   â”œâ”€â”€ GameBridge.kt          # JNI a outrun-core
-â”‚           â”‚   â”œâ”€â”€ HudRenderer.kt         # HUD, minimapa, controles
-â”‚           â”‚   â”œâ”€â”€ TouchInput.kt          # joystick, swipe, DASH
-â”‚           â”‚   â””â”€â”€ AudioSynth.kt          # AudioTrack + SFX procedurales
-â”‚           â””â”€â”€ res/ (icono, tema, strings)
-â”œâ”€â”€ site/                                  # GitHub Pages (landing)
-â”‚   â”œâ”€â”€ index.html
-â”‚   â”œâ”€â”€ styles.css
-â”‚   â””â”€â”€ assets/
-â””â”€â”€ .github/workflows/
-    â”œâ”€â”€ pages.yml
-    â””â”€â”€ android-release.yml
+├── contexto_del_proyecto_outrun_death.md
+├── docs/
+│   ├── decisions/
+│   │   ├── ADR-001-nombre-de-trabajo-outrun-death.md
+│   │   └── ADR-002-arquitectura-rust-kotlin.md
+│   ├── specs/2026-12-30-outrun-death-mvp.md
+│   └── plans/2026-12-30-outrun-death-mvp.md
+├── core/                                  # Rust
+│   ├── Cargo.toml
+│   └── src/
+│       ├── lib.rs                         # API pública + tests
+│       ├── state.rs                       # GameState, tick determinista
+│       ├── config.rs                      # constantes de balance
+│       ├── map.rs                         # arena 16x16, colisión
+│       ├── player.rs                      # movimiento, dash, vida
+│       ├── entities.rs                    # Imp, Ojo/Torreta, Barril, proyectiles
+│       ├── waves.rs                       # oleadas, spawner, combo, score
+│       ├── raycast.rs                     # DDA + framebuffer 320x180
+│       └── ffi.rs                         # API C/JNI mínima
+├── android/                               # Gradle/Kotlin
+│   ├── settings.gradle.kts
+│   ├── build.gradle.kts
+│   ├── gradle/libs.versions.toml
+│   └── app/
+│       ├── build.gradle.kts
+│       └── src/main/
+│           ├── AndroidManifest.xml
+│           ├── java/com/outrundeath/game/
+│           │   ├── MainActivity.kt
+│           │   ├── GameSurfaceView.kt     # SurfaceView + Canvas + loop
+│           │   ├── GameBridge.kt          # JNI a outrun-core
+│           │   ├── HudRenderer.kt         # HUD, minimapa, controles
+│           │   ├── TouchInput.kt          # joystick, swipe, DASH
+│           │   └── AudioSynth.kt          # AudioTrack + SFX procedurales
+│           └── res/ (icono, tema, strings)
+├── site/                                  # GitHub Pages (landing)
+│   ├── index.html
+│   ├── styles.css
+│   └── assets/
+└── .github/workflows/
+    ├── pages.yml
+    └── android-release.yml
 ```
 
 ## Code Style
-Rust: estado puro y determinista; sin `unsafe` salvo en la frontera FFI; tests junto a cada mÃ³dulo.
+Rust: estado puro y determinista; sin `unsafe` salvo en la frontera FFI; tests junto a cada módulo.
 
 ```rust
 // core/src/state.rs
@@ -116,12 +116,12 @@ pub struct GameState {
 }
 
 impl GameState {
-    /// Avanza la simulaciÃ³n exactamente `dt_ms` (fixed-step desde el host).
+    /// Avanza la simulación exactamente `dt_ms` (fixed-step desde el host).
     pub fn update(&mut self, input: InputFrame, dt_ms: u32) { /* ... */ }
 }
 ```
 
-Kotlin: capa fina; el hilo de UI no hace lÃ³gica de juego; el puente JNI solo mueve primitivos y buffers.
+Kotlin: capa fina; el hilo de UI no hace lógica de juego; el puente JNI solo mueve primitivos y buffers.
 
 ```kotlin
 // android/.../GameBridge.kt
@@ -134,39 +134,39 @@ object GameBridge {
 }
 ```
 
-Convenciones: nombres en inglÃ©s en cÃ³digo; constantes de balance en `config.rs`; sin `unwrap()` en FFI; comentarios solo para el *por quÃ©*.
+Convenciones: nombres en inglés en código; constantes de balance en `config.rs`; sin `unwrap()` en FFI; comentarios solo para el *por qué*.
 
 ## Testing Strategy
-- **Rust unit tests (`cargo test`)** â€” obligatorios para lÃ³gica:
-  - Movimiento/colisiÃ³n contra paredes del mapa 16Ã—16.
-  - DDA: rayos conocidos (pared a distancia conocida, direcciÃ³n cardinal/diagonal, niebla).
+- **Rust unit tests (`cargo test`)** — obligatorios para lógica:
+  - Movimiento/colisión contra paredes del mapa 16×16.
+  - DDA: rayos conocidos (pared a distancia conocida, dirección cardinal/diagonal, niebla).
   - Entidades: Imp persigue, Ojo dispara proyectiles lentos, Barril explota por AoE al recibir disparo.
   - Oleadas/spawner deterministas con semilla fija.
   - Combo: sube con baja, resetea a los 3000 ms, orbe cura, score.
   - Dash: cooldown, distancia, invulnerabilidad si aplica.
   - Auto-fire: dispara solo cuando enemigo cruza la mira horizontal.
-  - Determinismo: misma semilla + mismos inputs â‡’ mismo estado (hash/compare) tras N ticks.
-- **Rust integraciÃ³n/FFI:** test de la API exportada (init/update/render/state) desde host.
-- **Kotlin unit tests (JUnit)** para mapeo de input tÃ¡ctil y lectura de estado del HUD (sin Android si es posible).
-- **Manual en dispositivo/emulador:** 60 fps, controles, HUD, audio, hÃ¡pticos, reinicio < 300 ms.
-- Sin objetivo de cobertura numÃ©rico; toda regla de juego nueva requiere test.
+  - Determinismo: misma semilla + mismos inputs ⇒ mismo estado (hash/compare) tras N ticks.
+- **Rust integración/FFI:** test de la API exportada (init/update/render/state) desde host.
+- **Kotlin unit tests (JUnit)** para mapeo de input táctil y lectura de estado del HUD (sin Android si es posible).
+- **Manual en dispositivo/emulador:** 60 fps, controles, HUD, audio, hápticos, reinicio < 300 ms.
+- Sin objetivo de cobertura numérico; toda regla de juego nueva requiere test.
 
 ## Boundaries
-- **Always:** correr `cargo test` antes de commitear; mantener el nÃºcleo determinista y testeable; actualizar spec/ADR si cambia una decisiÃ³n; medir tamaÃ±o de APK y frame time; mantener el APK sin permisos de red.
-- **Ask first:** agregar dependencias (Rust o Gradle) fuera de las acordadas; cambiar el puente JNI/FFI; cambiar `applicationId`, `minSdk`/`targetSdk`; cambiar CI, firma de release o configuraciÃ³n de Pages; agregar ABIs.
-- **Never:** commitear secretos/keystore; romper el lÃ­mite de 5 MB sin avisar; introducir assets pesados o audio externo; reemplazar Canvas por un motor pesado; tocar la marca DOOM como nombre del producto; borrar tests fallidos sin aprobaciÃ³n.
+- **Always:** correr `cargo test` antes de commitear; mantener el núcleo determinista y testeable; actualizar spec/ADR si cambia una decisión; medir tamaño de APK y frame time; mantener el APK sin permisos de red.
+- **Ask first:** agregar dependencias (Rust o Gradle) fuera de las acordadas; cambiar el puente JNI/FFI; cambiar `applicationId`, `minSdk`/`targetSdk`; cambiar CI, firma de release o configuración de Pages; agregar ABIs.
+- **Never:** commitear secretos/keystore; romper el límite de 5 MB sin avisar; introducir assets pesados o audio externo; reemplazar Canvas por un motor pesado; tocar la marca DOOM como nombre del producto; borrar tests fallidos sin aprobación.
 
 ## Success Criteria
 1. `cargo test --manifest-path core/Cargo.toml` pasa al 100%.
 2. `./gradlew.bat :app:assembleRelease` genera APK firmado < 5 MB (arm64-v8a).
-3. En dispositivo/emulador: menÃºâ†’partidaâ†’oleadasâ†’muerteâ†’reinicio funciona; combo sube y resetea a 3 s; las 3 entidades funcionan; auto-fire, dash, joystick, swipe y HUD operativos.
-4. Frame time â‰¤ 16,6 ms (60 FPS) en dispositivo medio; sin asignaciones por frame en el camino caliente de render.
-5. Audio sintetizado y hÃ¡pticos funcionando; cero archivos de audio externos.
-6. Landing en Pages con botÃ³n de descarga que apunta al APK de la Ãºltima Release; release `v0.1.0` con `outrun-death.apk` descargable.
-7. README con quick start, comandos, arquitectura y mÃ©tricas medidas.
+3. En dispositivo/emulador: menú→partida→oleadas→muerte→reinicio funciona; combo sube y resetea a 3 s; las 3 entidades funcionan; auto-fire, dash, joystick, swipe y HUD operativos.
+4. Frame time ≤ 16,6 ms (60 FPS) en dispositivo medio; sin asignaciones por frame en el camino caliente de render.
+5. Audio sintetizado y hápticos funcionando; cero archivos de audio externos.
+6. Landing en Pages con botón de descarga que apunta al APK de la última Release; release `v0.1.0` con `outrun-death.apk` descargable.
+7. README con quick start, comandos, arquitectura y métricas medidas.
 
 ## Open Questions
-- Â¿Licencia del repo? (MIT / Apache-2.0 / sin licencia) â€” pendiente de decisiÃ³n del humano.
-- Â¿Firma release: keystore propio en GitHub Secrets (recomendado) o APK debug para primeras pruebas?
-- Â¿Se aprueba `applicationId = com.outrundeath.game` y orientaciÃ³n landscape?
-- Â¿VerificaciÃ³n de marca de "Outrun Death" antes de publicar la landing pÃºblica? (provisional aceptado)
+- ¿Licencia del repo? (MIT / Apache-2.0 / sin licencia) — pendiente de decisión del humano.
+- ¿Firma release: keystore propio en GitHub Secrets (recomendado) o APK debug para primeras pruebas?
+- ¿Se aprueba `applicationId = com.outrundeath.game` y orientación landscape?
+- ¿Verificación de marca de "Outrun Death" antes de publicar la landing pública? (provisional aceptado)
