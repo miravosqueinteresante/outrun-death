@@ -1,0 +1,60 @@
+# ADR-002: Núcleo Rust + shell Kotlin/Canvas y distribución GitHub Pages + Releases
+
+## Status
+Accepted
+
+## Date
+2026-12-30
+
+## Context
+El proyecto se reorientó:
+
+- GitHub + GitHub Pages se usan solo como **repositorio y página de presentación** con invitación a descargar el APK; **no** se necesita juego jugable online.
+- El APK debe ser una app Android nativa liviana (< 5 MB), offline-first, con raycaster DDA a 60 FPS y máquina de estados determinista separada del render.
+- El equipo quiere incluir **Rust** de forma sustantiva como diferencial técnico (lenguaje moderno, sin runtime/GC, seguro en memoria, ideal para lógica determinista y rendimiento).
+- El entorno local tiene JDK 21, Android SDK 36/37.1 y `git`/`gh` autenticado; Rust y el NDK aún deben instalarse.
+
+Opciones evaluadas:
+
+- **R1 — Rust puro + OpenGL ES:** `android-activity` + `glow`/GLES + `oboe` + JNI manual para hápticos. Un solo lenguaje, APK chico, pero más dependiente de crates no oficiales, `NativeActivity` y variabilidad de drivers GLES; menos estándar y más frágil.
+- **R2 — Rust core + Kotlin/Canvas shell:** Rust compila una `cdylib` con la lógica y el raycasting hacia un framebuffer; Kotlin usa APIs oficiales de Android (`SurfaceView`/`Canvas`, táctil, `Vibrator`, `AudioTrack`, HUD) y un puente JNI mínimo.
+- **Kotlin nativo sin Rust:** la opción más conservadora y estable, pero no incorpora Rust como diferencial.
+- **Web-first + WebView:** un solo código, pero el APK deja de ser nativo y depende de WebView; descartado tras la reorientación.
+
+## Decision
+Adoptar **R2**:
+
+- **`core/` (Rust, `cdylib` + `rlib`):** máquina de estados determinista (mapa 16×16, jugador, colisiones, entidades, oleadas, combo, score, proyectiles, eventos) y raycasting DDA a un framebuffer RGBA de baja resolución (`320x180`).
+- **`android/` (Kotlin, Gradle, sin Compose):** `MainActivity` + `SurfaceView`/`Canvas`; presenta el framebuffer escalado (nearest-neighbor), dibuja HUD/minimapa/controles con `Canvas`, captura táctil, emite hápticos y sintetiza audio con `AudioTrack`.
+- **Puente JNI mínimo:** `init`, `resize`, `update(dt, input)`, `render`, y lectura de estado simple para el HUD. No cruzar estructuras complejas ni pánicos a través de FFI.
+- **Build:** `cargo-ndk` compila `liboutrun_core.so` a `android/app/src/main/jniLibs/arm64-v8a/`; Gradle ensambla el APK. `minSdk 26`, `compileSdk 37.1`, `targetSdk 36`; inicialmente solo `arm64-v8a` para cuidar el tamaño.
+- **Distribución:** GitHub Pages sirve `site/` (landing estática con botón de descarga); un workflow de GitHub Actions compila el APK release firmado y lo adjunta a GitHub Releases; la landing enlaza al asset estable `outrun-death.apk`.
+
+## Alternatives Considered
+
+### R1 — Rust puro + OpenGL ES
+- Pros: un solo lenguaje, control total.
+- Contras: más crates comunitarios (`android-activity`, `glow`, `oboe`), `NativeActivity` con casos borde, hápticos por JNI manual, mayor superficie de fallos por dispositivo.
+- Rechazado: R2 ofrece mejor estabilidad profesional manteniendo Rust como núcleo real.
+
+### Kotlin nativo sin Rust
+- Pros: máxima estabilidad, menos toolchain, iteración más rápida.
+- Contras: no incorpora Rust, que el equipo quiere como diferencial técnico e innovador.
+- Rechazado por decisión de producto.
+
+### Web-first + WebView
+- Pros: un solo código para web y APK.
+- Contras: ya no se requiere juego online; WebView no es nativo puro y el APK depende del motor del sistema.
+- Rechazado tras la reorientación.
+
+### KMP (Kotlin Multiplatform)
+- Pros: lógica compartida entre Android y web.
+- Contras: complejidad de build innecesaria para un MVP solo Android; sin requisito web.
+- Rechazado.
+
+## Consequences
+- **Positivo:** Rust hace trabajo sustantivo (simulación + raycasting + tests con `cargo test`), la capa Android usa APIs oficiales y estables, el APK puede quedar muy por debajo de 5 MB, y el proyecto tiene un diferencial técnico real y medible.
+- **Negativo / riesgos:** hay que instalar Rust + targets Android + NDK y configurar `cargo-ndk` + Gradle + CI; el puente JNI debe mantenerse pequeño y robusto; la compilación cruzada y el debugging nativo requieren más cuidado.
+- **Rendimiento:** el framebuffer de 320×180 en Rust es barato; Kotlin solo copia un `Bitmap` y lo dibuja escalado; HUD por `Canvas`. Objetivo: 60 FPS estables con frame time ≤ 16,6 ms en dispositivo medio.
+- **Distribución:** el APK se publica en GitHub Releases; GitHub Pages solo aloja la landing; no hay demo online jugable.
+- **Pendiente:** instalar toolchain y NDK, crear el repo, scaffold de `core/` y `android/`, y validar la compilación de punta a punta antes de desarrollar el juego.

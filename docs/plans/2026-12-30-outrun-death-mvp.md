@@ -1,0 +1,334 @@
+﻿# Implementation Plan: Outrun Death â€” MVP
+
+## Overview
+Construir el MVP de Outrun Death con nÃºcleo Rust determinista (estado + raycasting DDA a framebuffer 320Ã—180) y capa Android Kotlin/Canvas (SurfaceView, HUD, tÃ¡ctil, hÃ¡pticos, audio sintetizado), distribuido como APK < 5 MB en GitHub Releases y presentado en GitHub Pages. El trabajo se ordena en slices verticales: toolchain y "hola Rust desde el APK" temprano, luego bucle jugable, luego pulido y distribuciÃ³n.
+
+## Architecture Decisions
+- **ADR-001:** nombre de trabajo *Outrun Death* (provisional).
+- **ADR-002:** Rust `cdylib` como nÃºcleo + Kotlin/Canvas como shell Android; GitHub Pages solo landing; APK vÃ­a GitHub Releases.
+- Framebuffer de baja resoluciÃ³n (320Ã—180) en Rust; Kotlin lo copia a un `Bitmap` y lo escala nearest-neighbor en `Canvas`; HUD y controles con `Canvas`.
+- Sin Compose, sin motores grÃ¡ficos, sin assets externos, sin permiso de red.
+- `minSdk 26`, `compileSdk 37.1`, `targetSdk 36`, `applicationId com.outrundeath.game`, APK inicial `arm64-v8a`.
+
+## Dependency Graph
+```
+Toolchain (Rust, targets, cargo-ndk, NDK)
+   â””â”€â”€ core/ scaffold + tests
+          â””â”€â”€ android/ scaffold + JNI bridge  â”€â”€â–º  APK "hola Rust"
+                 â””â”€â”€ loop determinista (estado, mapa, jugador, colisiones)
+                        â””â”€â”€ raycast DDA -> framebuffer
+                               â””â”€â”€ SurfaceView/Canvas (presentaciÃ³n 60 fps)
+                                      â”œâ”€â”€ controles tÃ¡ctiles
+                                      â”œâ”€â”€ entidades + oleadas + combo + score
+                                      â”œâ”€â”€ game feel (auto-fire, arma, partÃ­culas, flash)
+                                      â”œâ”€â”€ HUD + minimapa
+                                      â””â”€â”€ audio + hÃ¡pticos
+                                             â””â”€â”€ pulido, rendimiento y tamaÃ±o
+                                                    â”œâ”€â”€ landing Pages + workflow Pages
+                                                    â””â”€â”€ release workflow + APK en Releases
+```
+
+---
+
+## Phase 0 â€” FundaciÃ³n y riesgo temprano
+
+### Task 1: Instalar y verificar toolchain Rust + Android
+**Description:** Instalar Rust estable, targets Android (`aarch64-linux-android`, y si se puede `armv7-linux-androideabi`, `x86_64-linux-android`), `cargo-ndk` y NDK LTS; verificar versiones.
+
+**Acceptance criteria:**
+- [x] `rustc --version`, `cargo --version`, `cargo ndk --version` funcionan.
+- [x] NDK instalado (r29 `29.0.14206865`) y detectado por `cargo ndk` (variable `ANDROID_NDK_HOME` o `NDK_HOME`).
+- [x] `sdkmanager`/Android CLI lista plataformas 36/37.1 ya presentes.
+
+**Verification:**
+- [x] `rustc --version; cargo --version; cargo ndk --version` â†’ Rust 1.101.0, cargo-ndk 4.1.2.
+- [x] Targets Android instalados: `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android`.
+- [ ] CompilaciÃ³n de prueba de un crate vacÃ­o para `aarch64-linux-android` (se valida en Task 3/5).
+
+**Dependencies:** Ninguna.
+**Files likely touched:** ninguno del repo (toolchain del sistema).
+**Estimated scope:** S (configuraciÃ³n de entorno).
+
+### Task 2: Repo local + GitHub + estructura inicial
+**Description:** Crear `.gitignore`, README mÃ­nimo; inicializar git en `Shooter/`; crear repo pÃºblico `miravosqueinteresante/outrun-death` con `gh`; primer commit y push con docs existentes (contexto, ADR-001, ADR-002, spec, plan).
+
+**Acceptance criteria:**
+- [ ] Repo local en `main` con remoto `origin` apuntando a GitHub.
+- [ ] Repo pÃºblico creado y primer push exitoso.
+- [ ] `.gitignore` excluye `target/`, `build/`, `.gradle/`, `local.properties`, `*.keystore`, `jniLibs` generados.
+
+**Verification:**
+- [ ] `git status` limpio; `gh repo view miravosqueinteresante/outrun-death`.
+
+**Dependencies:** Ninguna.
+**Files likely touched:** `.gitignore`, `README.md`, docs existentes.
+**Estimated scope:** S.
+
+### Task 3: Crate Rust `core/` (scaffold + tests base)
+**Description:** Crear crate `outrun-core` con `crate-type = ["cdylib", "rlib"]`, mÃ³dulos iniciales (`state`, `config`, `map`, `raycast`, `ffi`), y un smoke test. Configurar perfiles release (`opt-level = "z"`/`s`, LTO, `panic = "abort"`, strip) para tamaÃ±o.
+
+**Acceptance criteria:**
+- [ ] `cargo test` pasa con al menos el test de mapa/estado inicial.
+- [ ] `cargo clippy --all-targets -- -D warnings` sin warnings.
+- [ ] `cargo build --release` genera `liboutrun_core.so`/`.dylib` en host.
+
+**Verification:**
+- [ ] `cargo test --manifest-path core/Cargo.toml`
+- [ ] `cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings`
+
+**Dependencies:** Task 1.
+**Files likely touched:** `core/Cargo.toml`, `core/src/*.rs`.
+**Estimated scope:** S.
+
+### Task 4: Proyecto Android Gradle/Kotlin (scaffold sin lÃ³gica)
+**Description:** Crear `android/` con Gradle wrapper, AGP 9.5.3, Kotlin, `minSdk 26`, `compileSdk 37.1`, `targetSdk 36`, `applicationId com.outrundeath.game`, `MainActivity` con `SurfaceView` vacÃ­o, manifest landscape, sin permisos de red.
+
+**Acceptance criteria:**
+- [ ] `./gradlew.bat :app:assembleDebug` genera APK.
+- [ ] `./gradlew.bat :app:lintDebug` sin errores bloqueantes.
+- [ ] Manifest sin `INTERNET`; orientaciÃ³n landscape.
+
+**Verification:**
+- [ ] `./gradlew.bat :app:assembleDebug` (desde `android/`)
+- [ ] TamaÃ±o y contenido bÃ¡sico del APK revisados.
+
+**Dependencies:** Task 1.
+**Files likely touched:** `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts`, `android/app/src/main/AndroidManifest.xml`, `MainActivity.kt`.
+**Estimated scope:** M.
+
+### Task 5: Slice vertical "Rust dentro del APK"
+**Description:** `cargo-ndk` compila `liboutrun_core.so` a `jniLibs/arm64-v8a`; `GameBridge.kt` carga la librerÃ­a y llama a una funciÃ³n `nativeVersion()`; `MainActivity` muestra la versiÃ³n en pantalla. Demuestra toolchain completa (Rustâ†’JNIâ†’Canvasâ†’APK).
+
+**Acceptance criteria:**
+- [ ] APK debug contiene `lib/arm64-v8a/liboutrun_core.so`.
+- [ ] La app arranca y muestra la cadena devuelta por Rust.
+- [ ] CompilaciÃ³n reproducible con dos comandos documentados.
+
+**Verification:**
+- [ ] `cargo ndk -t arm64-v8a -o ../android/app/src/main/jniLibs build --release`
+- [ ] `./gradlew.bat :app:assembleDebug` + instalaciÃ³n en dispositivo/emulador (si hay) o inspecciÃ³n `unzip -l` del APK.
+
+**Dependencies:** Tasks 3, 4.
+**Files likely touched:** `core/src/ffi.rs`, `core/Cargo.toml`, `android/.../GameBridge.kt`, `MainActivity.kt`, `android/app/build.gradle.kts`.
+**Estimated scope:** M.
+
+### Checkpoint: Foundation
+- [ ] Tests Rust pasan; APK debug compila e incluye `.so`; app muestra datos de Rust.
+- [ ] RevisiÃ³n con el humano antes de seguir.
+
+---
+
+## Phase 1 â€” Bucle jugable y render
+
+### Task 6: Estado determinista, mapa 16Ã—16, jugador y colisiones
+**Description:** Implementar `GameState::new(seed)`, `update(input, dt_ms)` a paso fijo; mapa simÃ©trico 16Ã—16 con 4 columnas de cobertura y pasillos anchos; movimiento/strafe del jugador, colisiÃ³n con paredes, rotaciÃ³n horizontal, dash con cooldown; tests de colisiÃ³n, movimiento y determinismo.
+
+**Acceptance criteria:**
+- [ ] Misma semilla + mismos inputs â‡’ mismo estado tras N ticks (test).
+- [ ] El jugador no atraviesa paredes; el dash respeta cooldown y distancia.
+- [ ] Mapa cumple 16Ã—16, simetrÃ­a y 4 columnas de cobertura.
+
+**Verification:** `cargo test --manifest-path core/Cargo.toml` (tests `map`, `player`, `determinism`).
+**Dependencies:** Task 3.
+**Files likely touched:** `core/src/state.rs`, `map.rs`, `player.rs`, `config.rs`.
+**Estimated scope:** M.
+
+### Task 7: Raycaster DDA â†’ framebuffer RGBA 320Ã—180
+**Description:** Proyectar paredes con DDA, sombreado por distancia (niebla negra), techo negro y suelo gris oscuro planos; escribir RGBA en buffer; tests de rayos conocidos, distancias, sombreado y que el buffer cambia con la cÃ¡mara.
+
+**Acceptance criteria:**
+- [ ] Rayos cardinales/diagonales devuelven la celda/distancia esperada (tests).
+- [ ] El framebuffer tiene techo, suelo y franjas de pared con sombreado monÃ³tono.
+- [ ] Render por frame sin asignaciones en el camino caliente (buffer preasignado).
+
+**Verification:** `cargo test --manifest-path core/Cargo.toml` (tests `raycast`).
+**Dependencies:** Task 6.
+**Files likely touched:** `core/src/raycast.rs`, `core/src/ffi.rs`.
+**Estimated scope:** M.
+
+### Task 8: PresentaciÃ³n en Android (SurfaceView/Canvas 60 fps)
+**Description:** `GameBridge` expone `init/update/render/state`; `GameSurfaceView` crea un `Bitmap` 320Ã—180 y un `ByteBuffer` directo; Rust escribe el frame; Kotlin copia al `Bitmap` y lo dibuja escalado nearest-neighbor en `Canvas` con loop a 60 fps (Choreographer o hilo de render); pausa/reanuda correctamente.
+
+**Acceptance criteria:**
+- [ ] Se ve la arena renderizada por Rust a pantalla completa, orientaciÃ³n landscape.
+- [ ] El loop no bloquea el hilo de UI; pausa/reanudaciÃ³n no crashea.
+- [ ] Frame time dentro de presupuesto en dispositivo (mediciÃ³n inicial).
+
+**Verification:** `./gradlew.bat :app:assembleDebug` + prueba manual en dispositivo/emulador.
+**Dependencies:** Tasks 5, 7.
+**Files likely touched:** `GameSurfaceView.kt`, `GameBridge.kt`, `MainActivity.kt`, `core/src/ffi.rs`.
+**Estimated scope:** M.
+
+### Task 9: Controles tÃ¡ctiles (joystick, swipe, DASH)
+**Description:** Mitad izquierda: joystick flotante (movimiento + strafe). Mitad derecha: swipe horizontal para girar. BotÃ³n circular inferior derecho `DASH` con cooldown visible. Enviar `InputFrame` a Rust; tests unitarios del mapeo tÃ¡ctil.
+
+**Acceptance criteria:**
+- [ ] Joystick mueve/strafÃ©a; swipe gira la cÃ¡mara; botÃ³n DASH ejecuta dash y respeta cooldown.
+- [ ] Multi-touch (mover y girar a la vez) funciona.
+- [ ] El input se pasa normalizado a Rust sin asignaciones por frame.
+
+**Verification:** Tests Kotlin de mapeo + prueba manual; `cargo test` sigue verde.
+**Dependencies:** Task 8.
+**Files likely touched:** `TouchInput.kt`, `GameSurfaceView.kt`, `GameBridge.kt`, `HudRenderer.kt`.
+**Estimated scope:** M.
+
+### Task 10: Entidades: Imp, Ojo/Torreta, Barril, proyectiles y daÃ±o
+**Description:** Implementar en Rust: Imp perseguidor rÃ¡pido; Ojo/Torreta que dispara proyectiles lentos visibles; Barril estÃ¡tico que explota por AoE al recibir disparo; colisiones, daÃ±o al jugador y muerte de entidades. Render como billboards en el framebuffer (sprites procedurales simples/geomÃ©tricos). Tests deterministas.
+
+**Acceptance criteria:**
+- [ ] Cada entidad se comporta segÃºn spec (tests).
+- [ ] Barril explota y daÃ±a en radio; Ojo dispara proyectiles esquivables; Imp persigue.
+- [ ] Los billboards se renderizan con oclusiÃ³n/orden correctos.
+
+**Verification:** `cargo test --manifest-path core/Cargo.toml` + prueba visual.
+**Dependencies:** Task 7.
+**Files likely touched:** `core/src/entities.rs`, `raycast.rs`, `state.rs`, `config.rs`.
+**Estimated scope:** L (dividir en dos subtareas si hace falta: lÃ³gica y render de sprites).
+
+### Task 11: Oleadas, combo, score, orbes y reinicio
+**Description:** Oleadas infinitas con dificultad creciente; combo/streak ("Sangre = Combo") que sube con bajas y resetea a los 3000 ms; cada baja suelta orbe que cura; score; pantalla/estado de muerte y reinicio instantÃ¡neo (< 300 ms).
+
+**Acceptance criteria:**
+- [ ] Oleadas escalan y son deterministas por semilla.
+- [ ] Combo x2/x3/x4, barra de tiempo y reset a 3 s; orbes curan; score coherente.
+- [ ] Muerte â†’ reinicio en < 300 ms sin leaks.
+
+**Verification:** `cargo test` (tests `waves`, `combo`, `restart`) + manual.
+**Dependencies:** Task 10.
+**Files likely touched:** `core/src/waves.rs`, `state.rs`, `config.rs`.
+**Estimated scope:** M.
+
+### Task 12: Combate y Game Feel (auto-fire, escopeta, flash, partÃ­culas)
+**Description:** Auto-fire cuando un enemigo cruza la mira horizontal; viewmodel de escopeta 2D abajo al centro con retroceso y fogonazo; flash de impacto, partÃ­culas de chispas; eventos de Rust para disparo/impacto/explosiÃ³n.
+
+**Acceptance criteria:**
+- [ ] Auto-fire dispara solo con enemigo en la mira; daÃ±a y mata.
+- [ ] Retroceso, fogonazo, flash y partÃ­culas visibles; no afectan el frame budget.
+- [ ] Eventos de sonido/vibraciÃ³n expuestos para Task 14.
+
+**Verification:** `cargo test` (auto-fire/impacto) + prueba visual/manual.
+**Dependencies:** Tasks 9, 10, 11.
+**Files likely touched:** `core/src/state.rs`, `entities.rs`, `ffi.rs`; `HudRenderer.kt`/`GameSurfaceView.kt`.
+**Estimated scope:** L (dividir: lÃ³gica de disparo vs presentaciÃ³n de viewmodel/partÃ­culas).
+
+### Checkpoint: Core playable
+- [ ] Se puede jugar una run completa en dispositivo/emulador.
+- [ ] Tests Rust verdes; APK debug funcional; revisiÃ³n con el humano.
+
+---
+
+## Phase 2 â€” HUD, audio, hÃ¡pticos y pulido
+
+### Task 13: HUD y minimapa con Canvas
+**Description:** Dibujar con `Canvas`: `WAVE`, `COMBO xN` + barra de tiempo, `SCORE`, `HP %`, municiÃ³n/estado, minimapa radar circular (jugador verde, enemigos rojos, barriles naranjas) y botÃ³n `DASH`. Leer estado desde Rust vÃ­a `state(IntArray/FloatArray)`.
+
+**Acceptance criteria:**
+- [ ] Todos los elementos del HUD reflejan el estado real en tiempo real.
+- [ ] Minimapa circular simple y legible; alto contraste.
+- [ ] Sin asignaciones por frame en el HUD (paints/reutilizables).
+
+**Verification:** Prueba manual + screenshot; tests Kotlin de formateo si aplica.
+**Dependencies:** Tasks 11, 12.
+**Files likely touched:** `HudRenderer.kt`, `GameSurfaceView.kt`, `GameBridge.kt`.
+**Estimated scope:** M.
+
+### Task 14: Audio sintetizado y hÃ¡pticos
+**Description:** Generar SFX procedurales (escopetazo, impacto/hitmarker, explosiÃ³n) con `AudioTrack` (buffer PCM pregenerado en Kotlin o PCM provisto por Rust); `Vibrator`/`VibratorManager` en disparo y daÃ±o; sin archivos externos.
+
+**Acceptance criteria:**
+- [ ] Los tres SFX suenan y respetan un volumen razonable; sin latencia audible.
+- [ ] VibraciÃ³n corta al disparar/recibir daÃ±o, respetando ajustes del sistema.
+- [ ] Cero archivos de audio en `res/raw` o `assets/`.
+
+**Verification:** Prueba manual en dispositivo; inspecciÃ³n del APK sin audios.
+**Dependencies:** Task 12.
+**Files likely touched:** `AudioSynth.kt`, `GameSurfaceView.kt`, `AndroidManifest.xml` (VIBRATE), `GameBridge.kt`.
+**Estimated scope:** M.
+
+### Task 15: Rendimiento, tamaÃ±o y calidad
+**Description:** Medir frame time/FPS y tamaÃ±o de APK release; optimizar (perfil release Rust: LTO/strip/opt-level, sin allocs por frame, bitmap reutilizado); `cargo clippy`, `lintDebug`, tests; verificar APK < 5 MB y frame â‰¤ 16,6 ms.
+
+**Acceptance criteria:**
+- [ ] APK release < 5 MB (`arm64-v8a`).
+- [ ] 60 FPS estables en dispositivo/emulador; mÃ©tricas registradas en README/docs.
+- [ ] Tests y lints pasan; sin warnings relevantes.
+
+**Verification:** `./gradlew.bat :app:assembleRelease` (tamaÃ±o), pruebas manuales, `cargo test`, `cargo clippy`, `lintDebug`.
+**Dependencies:** Tasks 13, 14.
+**Files likely touched:** `core/Cargo.toml`, `android/app/build.gradle.kts`, `proguard-rules.pro`, docs de mÃ©tricas.
+**Estimated scope:** M.
+
+### Checkpoint: MVP jugable
+- [ ] Todos los criterios de Ã©xito del MVP (spec) cumplidos salvo distribuciÃ³n.
+- [ ] RevisiÃ³n con el humano.
+
+---
+
+## Phase 3 â€” DistribuciÃ³n (GitHub Pages + APK)
+
+### Task 16: Landing en GitHub Pages
+**Description:** Crear `site/index.html`, `styles.css`, assets (logo/sprite procedural, capturas); secciones: hero con nombre y tagline, quÃ© es, caracterÃ­sticas, cÃ³mo se juega, requisitos Android, botÃ³n **"Descargar APK"** (`https://github.com/miravosqueinteresante/outrun-death/releases/latest/download/outrun-death.apk`), secciÃ³n de ingenierÃ­a (Rust + mÃ©tricas). Workflow `pages.yml` con `actions/configure-pages`, `upload-pages-artifact`, `deploy-pages` desde `site/`.
+
+**Acceptance criteria:**
+- [ ] La landing carga en `https://miravosqueinteresante.github.io/outrun-death/`.
+- [ ] El botÃ³n de descarga apunta al asset estable de la Ãºltima release.
+- [ ] Responsive y sin dependencias externas pesadas.
+
+**Verification:** workflow de Pages verde + abrir la URL y revisar.
+**Dependencies:** Task 2.
+**Files likely touched:** `site/index.html`, `site/styles.css`, `site/assets/*`, `.github/workflows/pages.yml`.
+**Estimated scope:** M.
+
+### Task 17: Workflow de build y release del APK
+**Description:** `android-release.yml`: en tag `v*` (y `workflow_dispatch`), instala Rust + targets + NDK + `cargo-ndk`, compila `.so`, corre `cargo test`, ensambla APK release firmado con keystore en GitHub Secrets, lo renombra a `outrun-death.apk` y lo adjunta a la Release. Fallback documentado de APK debug si faltan secretos.
+
+**Acceptance criteria:**
+- [ ] Push de tag `v0.1.0` genera Release con `outrun-death.apk` descargable.
+- [ ] El APK se instala y ejecuta en Android.
+- [ ] El workflow falla claro si faltan secretos.
+
+**Verification:** `gh release view v0.1.0` + descarga e instalaciÃ³n del asset.
+**Dependencies:** Tasks 15, 16.
+**Files likely touched:** `.github/workflows/android-release.yml`, `android/app/build.gradle.kts`, `android/keystore.properties.example`.
+**Estimated scope:** M.
+
+### Task 18: README y documentaciÃ³n final
+**Description:** README con descripciÃ³n, quick start, comandos (Rust/Android/Pages), arquitectura (enlace a ADRs/spec), mÃ©tricas (APK, FPS), capturas y cÃ³mo descargar. Actualizar contexto/ADR si algo cambiÃ³.
+
+**Acceptance criteria:**
+- [ ] Un tercero puede clonar, compilar y correr el proyecto siguiendo el README.
+- [ ] Enlaces a docs, ADRs, landing y release funcionando.
+
+**Verification:** revisiÃ³n manual del README + links.
+**Dependencies:** Task 17.
+**Files likely touched:** `README.md`, docs.
+**Estimated scope:** S.
+
+### Checkpoint: Publicado
+- [ ] Landing online con descarga funcional; Release `v0.1.0` publicada; docs completos.
+
+---
+
+## Risks and Mitigations
+| Risk | Impact | Mitigation |
+|------|--------|------------|
+| InstalaciÃ³n de Rust/NDK/cargo-ndk falla o es lenta | Alto | Task 1 temprano; verificar versiones y variables; usar `sdkmanager`/scoop/winget; documentar setup |
+| `cargo-ndk` + Gradle no integran a la primera | Alto | Task 5 es un slice mÃ­nimo "hola Rust"; aislar configuraciÃ³n; fallback: script Gradle `Exec` que invoca `cargo ndk` |
+| Crash por JNI/FFI (pÃ¡nico cruzando frontera, buffer invÃ¡lido) | Alto | Frontera mÃ­nima; `catch_unwind`; validar longitudes; no `unwrap()` en FFI; tests de API |
+| APK supera 5 MB | Medio | `arm64-v8a` solo; LTO/strip/opt-level; sin dependencias pesadas; medir en cada release |
+| 60 FPS no estables por copia Bitmap/Canvas | Medio | Framebuffer 320Ã—180 reutilizado; paints/buffers preasignados; medir; fallback GLES si fuera necesario |
+| PÃ©rdida de foco/pausa rompe el loop o el estado | Medio | Ciclo de vida en Kotlin (`onPause`/`onResume`), pausar loop y audio; test manual |
+| Texturas/sprites procedurales insuficientes visualmente | Bajo | Empezar geomÃ©trico de alto contraste; iterar arte pixelado procedural |
+| Firma release/secretos bloquean publicaciÃ³n | Medio | Empezar con APK debug; documentar secrets; keystore propio |
+| Nombre "Outrun Death" con conflicto de marca | Medio | Es de trabajo; verificaciÃ³n pendiente antes de difundir landing pÃºblica |
+
+## Open Questions
+- Licencia del repositorio (MIT / Apache-2.0 / otra).
+- Confirmar `applicationId = com.outrundeath.game`.
+- Keystore release: generarlo y cargar secretos en GitHub antes de `v0.1.0` (o publicar debug APK temporal).
+- Â¿Publicar landing/release como `v0.1.0` aunque la marca estÃ© pendiente de verificaciÃ³n?
+
+## Parallelization Opportunities
+- Landing (`site/`) puede hacerse en paralelo con el desarrollo del juego una vez definida la URL de descarga.
+- Workflow de release puede prepararse en paralelo a Phase 2 (se prueba en Phase 3).
+- Tests de lÃ³gica Rust y presentaciÃ³n Kotlin pueden avanzar en paralelo una vez fijado el contrato FFI.
