@@ -15,7 +15,7 @@ Construir el MVP jugable de **Outrun Death**: un FPS de arena retro para Android
 ## Assumptions (a confirmar si algo no coincide)
 1. Repositorio GitHub público: `miravosqueinteresante/outrun-death`; Pages en `https://miravosqueinteresante.github.io/outrun-death/`; no hay juego web online.
 2. Application ID: `com.outrundeath.game`; `minSdk 26`, `compileSdk 37.1`, `targetSdk 36`.
-3. MVP solo `arm64-v8a` (si el APK queda holgado, se agrega `armeabi-v7a`).
+3. ABIs del MVP: `arm64-v8a` y `armeabi-v7a` (el dispositivo de prueba Xiaomi 2312CRNCCL es 32-bit; APK debug ~1,44 MB).
 4. Sin Compose ni librerías Android pesadas: `SurfaceView`/`Canvas` + APIs oficiales.
 5. Sin assets externos: texturas/sprites procedurales y audio sintetizado por código (osciladores/ruido).
 6. Pantalla en orientación **landscape** (arena FPS horizontal); se ignora el eje vertical de cámara.

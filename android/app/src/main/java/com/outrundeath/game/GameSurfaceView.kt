@@ -20,6 +20,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     private val coreVersion: String = runCatching { GameBridge.nativeVersion() }
         .getOrElse { "unavailable (${it.javaClass.simpleName})" }
+        .also { android.util.Log.i("OutrunDeath", "coreVersion=$it") }
 
     private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(229, 57, 53)

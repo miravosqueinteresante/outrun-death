@@ -100,20 +100,20 @@ Toolchain (Rust, targets, cargo-ndk, NDK)
 **Description:** `cargo-ndk` compila `liboutrun_core.so` a `jniLibs/arm64-v8a`; `GameBridge.kt` carga la librería y llama a una función `nativeVersion()`; `MainActivity` muestra la versión en pantalla. Demuestra toolchain completa (Rust→JNI→Canvas→APK).
 
 **Acceptance criteria:**
-- [x] APK debug contiene `lib/arm64-v8a/liboutrun_core.so`.
-- [ ] La app arranca y muestra la cadena devuelta por Rust.
+- [x] APK debug contiene `lib/arm64-v8a/liboutrun_core.so` y `lib/armeabi-v7a/liboutrun_core.so` (el Xiaomi de prueba es 32-bit; APK debug ~1,44 MB).
+- [x] La app arranca y muestra la cadena devuelta por Rust: verificado en Xiaomi 2312CRNCCL (Android 16, armeabi-v7a), logcat `OutrunDeath: coreVersion=0.1.0`, sin crash.
 - [x] Compilación reproducible con dos comandos documentados.
 
 **Verification:**
-- [x] `cargo ndk -t arm64-v8a -o ../android/app/src/main/jniLibs build --release`
-- [x] `./gradlew.bat :app:assembleDebug` + instalación en dispositivo/emulador (si hay) o inspección `unzip -l` del APK.
+- [x] `cargo ndk -t arm64-v8a -t armeabi-v7a -o ../android/app/src/main/jniLibs build --release`
+- [x] `./gradlew.bat :app:assembleDebug` + `adb install -r` + `adb shell am start` + logcat en dispositivo real.
 
 **Dependencies:** Tasks 3, 4.
 **Files likely touched:** `core/src/ffi.rs`, `core/Cargo.toml`, `android/.../GameBridge.kt`, `MainActivity.kt`, `android/app/build.gradle.kts`.
 **Estimated scope:** M.
 
 ### Checkpoint: Foundation
-- [ ] Tests Rust pasan; APK debug compila e incluye `.so`; app muestra datos de Rust.
+- [x] Tests Rust pasan; APK debug compila e incluye `.so`; app muestra datos de Rust (verificado en dispositivo real).
 - [ ] Revisión con el humano antes de seguir.
 
 ---

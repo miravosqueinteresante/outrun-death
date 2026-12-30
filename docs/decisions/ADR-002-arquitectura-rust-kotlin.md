@@ -27,7 +27,7 @@ Adoptar **R2**:
 - **`core/` (Rust, `cdylib` + `rlib`):** máquina de estados determinista (mapa 16×16, jugador, colisiones, entidades, oleadas, combo, score, proyectiles, eventos) y raycasting DDA a un framebuffer RGBA de baja resolución (`320x180`).
 - **`android/` (Kotlin, Gradle, sin Compose):** `MainActivity` + `SurfaceView`/`Canvas`; presenta el framebuffer escalado (nearest-neighbor), dibuja HUD/minimapa/controles con `Canvas`, captura táctil, emite hápticos y sintetiza audio con `AudioTrack`.
 - **Puente JNI mínimo:** `init`, `resize`, `update(dt, input)`, `render`, y lectura de estado simple para el HUD. No cruzar estructuras complejas ni pánicos a través de FFI.
-- **Build:** `cargo-ndk` compila `liboutrun_core.so` a `android/app/src/main/jniLibs/arm64-v8a/`; Gradle ensambla el APK. `minSdk 26`, `compileSdk 37.1`, `targetSdk 36`; inicialmente solo `arm64-v8a` para cuidar el tamaño.
+- **Build:** `cargo-ndk` compila `liboutrun_core.so` a `android/app/src/main/jniLibs/{arm64-v8a,armeabi-v7a}/`; Gradle ensambla el APK. `minSdk 26`, `compileSdk 37.1`, `targetSdk 36`; se incluyen `arm64-v8a` y `armeabi-v7a` (el Xiaomi de prueba es 32-bit) manteniendo el APK muy por debajo de 5 MB.
 - **Distribución:** GitHub Pages sirve `site/` (landing estática con botón de descarga); un workflow de GitHub Actions compila el APK release firmado y lo adjunta a GitHub Releases; la landing enlaza al asset estable `outrun-death.apk`.
 
 ## Alternatives Considered
