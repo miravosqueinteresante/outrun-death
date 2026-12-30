@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Outrun Death — Arena FPS para Android</title>
+  <meta name="description" content="Outrun Death: FPS de arena retro para Android. Raycasting a 60 FPS, auto-fire, dash y oleadas infinitas. APK de 0,6 MB, 100 % offline y sin anuncios.">
+  <meta name="theme-color" content="#0a0a0e">
+  <link rel="canonical" href="https://miravosqueinteresante.github.io/outrun-death/">
+  <meta property="og:title" content="Outrun Death — Arena FPS para Android">
+  <meta property="og:description" content="Corre más rápido que la muerte. FPS de arena con núcleo Rust, 60 FPS y APK de 0,6 MB.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://miravosqueinteresante.github.io/outrun-death/">
+  <meta property="og:image" content="https://miravosqueinteresante.github.io/outrun-death/assets/screenshot-play.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script>document.documentElement.classList.add("js");</script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="Outrun Death, inicio">
+      <img src="assets/favicon.svg" width="26" height="26" alt="">
+      <span>Outrun&nbsp;Death</span>
+    </a>
+    <nav class="site-nav" aria-label="Principal">
+      <a href="#como-jugar">Cómo se juega</a>
+      <a href="#sangre-combo">Sangre = Combo</a>
+      <a href="#bajo-el-capo">Bajo el capó</a>
+    </nav>
+    <a class="btn btn-primary btn-small" href="https://github.com/miravosqueinteresante/outrun-death/releases/latest/download/outrun-death.apk">Descargar APK</a>
+  </header>
+
+  <main id="contenido">
+    <section class="hero" id="top">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Arena FPS · Android · 100 % offline</p>
+        <h1>
+          <span class="visually-hidden">Outrun Death</span>
+          <img class="wordmark" src="assets/wordmark.svg" width="420" height="208" alt="">
+        </h1>
+        <p class="tagline">Corre más rápido que la muerte.</p>
+        <p class="lede">FPS de arena estilo arcade de los 90: raycasting a 60 FPS, auto-fire, <em>dash</em> y oleadas infinitas. Runs de 45–90 segundos. Todo en un APK de menos de 1 MB.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary btn-big" href="https://github.com/miravosqueinteresante/outrun-death/releases/latest/download/outrun-death.apk">
+            <span aria-hidden="true">▼</span> Descargar APK <span class="btn-meta">0,6 MB</span>
+          </a>
+          <a class="btn btn-ghost" href="#como-jugar">Cómo se juega <span aria-hidden="true">→</span></a>
+        </div>
+        <ul class="chips" aria-label="Requisitos y características">
+          <li>Android 8.0+</li>
+          <li>ARM 64 / 32 bits</li>
+          <li>Sin anuncios</li>
+          <li>Sin permiso de red</li>
+          <li>v0.1.0 · MVP</li>
+        </ul>
+      </div>
+      <figure class="hero-shot reveal">
+        <div class="crt">
+          <img src="assets/screenshot-play.png" width="1650" height="720" alt="Captura del juego: columna de cobertura, un Ojo/Torreta amarillo, HUD con WAVE 1, COMBO x1, SCORE 000000, radar circular, escopeta y botón DASH.">
+        </div>
+        <figcaption>Captura real · Xiaomi 2312CRNCCL · Android 16 · 60 fps</figcaption>
+      </figure>
+    </section>
+
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track">
+        <span>Sangre = Combo</span><span>✦</span><span>60 FPS</span><span>✦</span><span>Raycasting DDA 320×180</span><span>✦</span><span>APK 0,6 MB</span><span>✦</span><span>Sin assets externos</span><span>✦</span><span>Audio sintetizado</span><span>✦</span>
+        <span>Sangre = Combo</span><span>✦</span><span>60 FPS</span><span>✦</span><span>Raycasting DDA 320×180</span><span>✦</span><span>APK 0,6 MB</span><span>✦</span><span>Sin assets externos</span><span>✦</span><span>Audio sintetizado</span><span>✦</span>
+      </div>
+    </div>
+
+    <section class="section" id="como-jugar">
+      <header class="section-head reveal">
+        <p class="kicker">01 / Controles</p>
+        <h2>Se juega con dos pulgares.<br>La escopeta hace el resto.</h2>
+        <p class="section-lede">Cero botones de más: muévete, gira, esquiva y deja que el auto-fire dispare cuando un enemigo cruza tu mira.</p>
+      </header>
+      <ol class="steps">
+        <li class="step reveal">
+          <span class="step-num">01</span>
+          <h3>Muévete</h3>
+          <p>Joystick flotante en la mitad izquierda: apoya el dedo donde quieras y arrastra para avanzar y hacer <em>strafe</em> entre las columnas.</p>
+        </li>
+        <li class="step reveal">
+          <span class="step-num">02</span>
+          <h3>Gira</h3>
+          <p>Desliza el dedo por la mitad derecha para girar la cámara. Sin eje vertical: apuntas con el centro de la pantalla, como en los FPS clásicos.</p>
+        </li>
+        <li class="step reveal">
+          <span class="step-num">03</span>
+          <h3>Dispara</h3>
+          <p>No hay botón de disparo. Cuando un enemigo cruza el centro de la mira, la escopeta dispara sola: tú solo mantén el blanco en el punto de mira.</p>
+        </li>
+        <li class="step reveal">
+          <span class="step-num">04</span>
+          <h3>Esquiva</h3>
+          <p>Botón <strong>DASH</strong> abajo a la derecha: impulso rápido con 0,9 s de enfriamiento. El anillo del botón marca cuándo vuelve a estar listo.</p>
+        </li>
+      </ol>
+      <aside class="tip reveal">
+        <span class="tip-label">Regla de oro</span>
+        <p>Quedarse quieto mata. Encadenar bajas sube el combo; pasar 3 segundos sin matar lo borra.</p>
+      </aside>
+    </section>
+
+    <section class="section" id="sangre-combo">
+      <header class="section-head reveal">
+        <p class="kicker">02 / Mecánicas</p>
+        <h2>Sangre = Combo.</h2>
+        <p class="section-lede">Tres enemigos, una regla: mientras más rápido matas, más vale cada baja. Cada muerte suelta un orbe que te devuelve vida.</p>
+      </header>
+
+      <div class="entities">
+        <article class="entity reveal">
+          <div class="entity-top">
+            <div class="sprite-box"><img src="assets/sprite-imp.svg" width="8" height="8" alt="Sprite pixel-art del Imp: demonio rojo con cuernos y ojos amarillos."></div>
+            <div>
+              <h3>Imp</h3>
+              <p class="entity-tag tag-red">Perseguidor</p>
+            </div>
+          </div>
+          <p>Corre en línea recta hacia ti y golpea al contacto. Si te alcanza, te habrá quitado un buen mordisco antes de que reacciones.</p>
+          <p class="entity-stats">30 HP · 2,3 celdas/s · golpe 12</p>
+        </article>
+        <article class="entity reveal">
+          <div class="entity-top">
+            <div class="sprite-box"><img src="assets/sprite-eye.svg" width="8" height="8" alt="Sprite pixel-art del Ojo/Torreta: círculo amarillo con pupila oscura."></div>
+            <div>
+              <h3>Ojo / Torreta</h3>
+              <p class="entity-tag tag-amber">A distancia</p>
+            </div>
+          </div>
+          <p>Estático. Dispara proyectiles lentos y visibles, pero solo si tiene línea de visión: usa las columnas para romperle la mira.</p>
+          <p class="entity-stats">20 HP · proyectil 2,2 celdas/s · 8 de daño</p>
+        </article>
+        <article class="entity reveal">
+          <div class="entity-top">
+            <div class="sprite-box"><img src="assets/sprite-barrel.svg" width="8" height="8" alt="Sprite pixel-art del Barril: cilindro naranja con bandas amarillas."></div>
+            <div>
+              <h3>Barril</h3>
+              <p class="entity-tag tag-orange">Explosivo</p>
+            </div>
+          </div>
+          <p>Un disparo lo detona en área (radio 2,5 celdas) y daña a todo lo que pille cerca. Los barriles cercanos se encadenan.</p>
+          <p class="entity-stats">10 HP · radio 2,5 · hasta 45 de daño</p>
+        </article>
+      </div>
+
+      <div class="mechanics">
+        <div class="mechanic reveal">
+          <h3><span class="m-dot dot-amber" aria-hidden="true"></span>Combo xN</h3>
+          <p>Cada baja dentro de la ventana de 3 s sube el multiplicador. La barra superior muestra el tiempo restante.</p>
+        </div>
+        <div class="mechanic reveal">
+          <h3><span class="m-dot dot-green" aria-hidden="true"></span>Orbes de energía</h3>
+          <p>Las bajas sueltan un orbe verde que cura 8 HP al recogerlo. Arriésgate a cruzarte con él o aguanta con lo que queda.</p>
+        </div>
+        <div class="mechanic reveal">
+          <h3><span class="m-dot dot-red" aria-hidden="true"></span>Oleadas infinitas</h3>
+          <p>Composición creciente y determinista por semilla: Imps, Ojos y Barriles, con 1,5 s de respiro entre oleadas.</p>
+        </div>
+        <div class="mechanic reveal">
+          <h3><span class="m-dot dot-ink" aria-hidden="true"></span>Reinicio instantáneo</h3>
+          <p>Al morir, toca la pantalla y vuelves a la arena en el siguiente frame (~16 ms). Runs de 45–90 s, sin menús que estorben.</p>
+        </div>
+      </div>
+
+      <figure class="wide-shot reveal">
+        <div class="crt">
+          <img src="assets/screenshot-action.png" width="1650" height="720" alt="Captura del juego rodeando una columna de cobertura: enemigo asomando y radar con blips rojos.">
+        </div>
+        <figcaption>Rodea las columnas: el radar marca en rojo a los enemigos y en naranja a los barriles.</figcaption>
+      </figure>
+    </section>
+
+    <section class="section" id="bajo-el-capo">
+      <div class="engineering">
+        <div class="eng-copy reveal">
+          <p class="kicker">03 / Bajo el capó</p>
+          <h2>Motor propio,<br>sin motores.</h2>
+          <p class="section-lede">Nada de Unity ni Unreal: un núcleo determinista en Rust hace la simulación y el raycasting a un framebuffer de 320×180; Kotlin solo lo presenta, dibuja el HUD y recoge el input.</p>
+          <ul class="stack">
+            <li><span>Núcleo</span> Rust · estado determinista, DDA, entidades, oleadas, combo y eventos.</li>
+            <li><span>Render</span> Canvas acelerado por hardware y blit <em>nearest-neighbor</em> del framebuffer.</li>
+            <li><span>Puente</span> JNI mínima: buffers RGBA, <code>IntArray</code> de estado y <code>FloatArray</code> de radar.</li>
+            <li><span>Audio</span> 8 SFX en PCM16 sintetizados en memoria con <code>AudioTrack</code>. Cero archivos.</li>
+            <li><span>Hápticos</span> <code>VibrationEffect</code> en disparo, daño, explosión y dash.</li>
+          </ul>
+        </div>
+        <div class="eng-side reveal">
+          <dl class="metrics">
+            <div><dt>APK release</dt><dd>0,59 <small>MB</small></dd></div>
+            <div><dt>FPS medidos</dt><dd>60,0 <small>fps</small></dd></div>
+            <div><dt>Rust por frame</dt><dd>2,2–4,8 <small>ms</small></dd></div>
+            <div><dt>Archivos de audio</dt><dd>0</dd></div>
+            <div><dt>Tests</dt><dd>69 + 22</dd></div>
+            <div><dt>Permisos</dt><dd>1 <small>VIBRATE</small></dd></div>
+          </dl>
+          <pre class="terminal" aria-label="Comandos y resultados de build"><span class="t-prompt">$</span> cargo test --manifest-path core/Cargo.toml
+test result: ok. 69 passed; 0 failed
+
+<span class="t-prompt">$</span> ./gradlew :app:assembleRelease
+app-release-unsigned.apk  615.606 bytes
+
+<span class="t-prompt">$</span> adb install outrun-death.apk
+Success · 60 fps en Xiaomi 2312CRNCCL</pre>
+          <p class="eng-note">Medido en un Xiaomi 2312CRNCCL (Android 16, ARM de 32 bits) con build release y R8. Detalle completo en <a href="https://github.com/miravosqueinteresante/outrun-death/blob/main/docs/metrics.md">docs/metrics.md</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="capturas">
+      <header class="section-head reveal">
+        <p class="kicker">04 / Capturas</p>
+        <h2>Así se ve.</h2>
+      </header>
+      <div class="gallery">
+        <figure class="reveal">
+          <div class="crt">
+            <img src="assets/screenshot-play.png" width="1650" height="720" alt="Partida en curso: HUD superior con WAVE, COMBO y SCORE, radar circular, escopeta y botón DASH.">
+          </div>
+          <figcaption>Partida real en dispositivo.</figcaption>
+        </figure>
+        <figure class="reveal">
+          <div class="crt">
+            <img src="assets/screenshot-over.png" width="1650" height="720" alt="Pantalla de GAME OVER con el resumen de oleada y puntuación y el aviso TAP TO RESTART.">
+          </div>
+          <figcaption>GAME OVER: toca para reiniciar al instante.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section download-section" id="descargar">
+      <div class="download reveal">
+        <div>
+          <p class="kicker">05 / Descarga</p>
+          <h2>¿Listo para correr?</h2>
+          <p class="section-lede">Descarga el APK de la última release, instálalo (tendrás que permitir «instalar apps desconocidas» en tu navegador o gestor de archivos) y a jugar. Sin cuenta, sin anuncios y sin conexión.</p>
+          <div class="cta-row">
+            <a class="btn btn-primary btn-big" href="https://github.com/miravosqueinteresante/outrun-death/releases/latest/download/outrun-death.apk">
+              <span aria-hidden="true">▼</span> Descargar APK <span class="btn-meta">0,6 MB</span>
+            </a>
+            <a class="btn btn-ghost" href="https://github.com/miravosqueinteresante/outrun-death/releases">Ver releases <span aria-hidden="true">→</span></a>
+          </div>
+          <p class="fineprint">v0.1.0 · build de prueba del MVP · APK firmado con clave de desarrollo.</p>
+        </div>
+        <aside class="req" aria-label="Requisitos">
+          <h3>Requisitos</h3>
+          <ul>
+            <li>Android 8.0 o superior (API 26)</li>
+            <li>ARM: <code>arm64-v8a</code> o <code>armeabi-v7a</code></li>
+            <li>~2 MB de almacenamiento</li>
+            <li>Permiso <code>VIBRATE</code> (hápticos)</li>
+            <li>Sin permiso de red ni rastreo</li>
+          </ul>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p class="footer-brand">Outrun Death <span>· v0.1.0 · MVP</span></p>
+      <nav class="footer-nav" aria-label="Enlaces del proyecto">
+        <a href="https://github.com/miravosqueinteresante/outrun-death">GitHub</a>
+        <a href="https://github.com/miravosqueinteresante/outrun-death/releases">Releases</a>
+        <a href="https://github.com/miravosqueinteresante/outrun-death/blob/main/docs/metrics.md">Métricas</a>
+        <a href="https://github.com/miravosqueinteresante/outrun-death/blob/main/LICENSE">MIT</a>
+      </nav>
+      <p class="footer-legal">Proyecto open source sin ánimo de lucro. «Outrun Death» es un nombre de trabajo sin afiliación con id Software ni con la franquicia DOOM. Hecho con Rust, Kotlin y Canvas.</p>
+    </div>
+  </footer>
+</body>
+</html>

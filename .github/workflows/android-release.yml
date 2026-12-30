@@ -1,0 +1,178 @@
+name: Android release (APK)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Etiqueta de versión (p. ej. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NDK_VERSION: "29.0.14206865"
+  APK_ASSET: outrun-death.apk
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain + Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK r29
+        run: sdkmanager "ndk;${NDK_VERSION}"
+
+      - name: Rust tests + clippy
+        run: |
+          cargo test --manifest-path core/Cargo.toml
+          cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings
+
+      - name: Build native libraries (Rust -> jniLibs)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/${{ env.NDK_VERSION }}
+        run: |
+          cd core
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../android/app/src/main/jniLibs build --release
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Android tests + lint
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon
+
+      - name: Check signing secrets
+        id: signing
+        env:
+          OUTRUN_KEYSTORE_BASE64: ${{ secrets.OUTRUN_KEYSTORE_BASE64 }}
+          OUTRUN_KEYSTORE_PASSWORD: ${{ secrets.OUTRUN_KEYSTORE_PASSWORD }}
+          OUTRUN_KEY_ALIAS: ${{ secrets.OUTRUN_KEY_ALIAS }}
+          OUTRUN_KEY_PASSWORD: ${{ secrets.OUTRUN_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -z "$OUTRUN_KEYSTORE_PASSWORD" ] && missing="$missing OUTRUN_KEYSTORE_PASSWORD"
+          [ -z "$OUTRUN_KEY_ALIAS" ] && missing="$missing OUTRUN_KEY_ALIAS"
+          [ -z "$OUTRUN_KEY_PASSWORD" ] && missing="$missing OUTRUN_KEY_PASSWORD"
+          if [ -z "$OUTRUN_KEYSTORE_BASE64" ] && [ -z "$missing" ]; then
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Sin secretos de firma (OUTRUN_KEYSTORE_BASE64, OUTRUN_KEYSTORE_PASSWORD, OUTRUN_KEY_ALIAS, OUTRUN_KEY_PASSWORD). Se publicará el APK debug de prueba como ${APK_ASSET}."
+          elif [ -n "$OUTRUN_KEYSTORE_BASE64" ] && [ -z "$missing" ]; then
+            printf '%s' "$OUTRUN_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+            echo "Keystore de release decodificado."
+          else
+            echo "::error::Configuración de firma incompleta. Faltan secretos:${missing}$( [ -z "$OUTRUN_KEYSTORE_BASE64" ] && echo ' OUTRUN_KEYSTORE_BASE64' ). Configura los 4 o ninguno (ver README)."
+            exit 1
+          fi
+
+      - name: Build signed release APK
+        if: steps.signing.outputs.has_keystore == 'true'
+        working-directory: android
+        env:
+          OUTRUN_KEYSTORE: ${{ runner.temp }}/release.keystore
+          OUTRUN_KEYSTORE_PASSWORD: ${{ secrets.OUTRUN_KEYSTORE_PASSWORD }}
+          OUTRUN_KEY_ALIAS: ${{ secrets.OUTRUN_KEY_ALIAS }}
+          OUTRUN_KEY_PASSWORD: ${{ secrets.OUTRUN_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "../${APK_ASSET}"
+
+      - name: Build debug APK (fallback sin secretos)
+        if: steps.signing.outputs.has_keystore != 'true'
+        working-directory: android
+        run: |
+          ./gradlew :app:assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "../${APK_ASSET}"
+
+      - name: Verify APK
+        id: verify
+        run: |
+          set -euo pipefail
+          ls -lh "${APK_ASSET}"
+          size=$(stat -c%s "${APK_ASSET}")
+          echo "APK bytes: ${size}"
+          if [ "${size}" -ge 5242880 ]; then
+            echo "::error::El APK supera el límite de 5 MB (${size} bytes)"
+            exit 1
+          fi
+          unzip -l "${APK_ASSET}" | grep -q "lib/arm64-v8a/liboutrun_core.so"
+          unzip -l "${APK_ASSET}" | grep -q "lib/armeabi-v7a/liboutrun_core.so"
+          echo "sha256=$(sha256sum "${APK_ASSET}" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "size_kb=$((size / 1024))" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          HAS_KEYSTORE: ${{ steps.signing.outputs.has_keystore }}
+          APK_SIZE_KB: ${{ steps.verify.outputs.size_kb }}
+          APK_SHA256: ${{ steps.verify.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            signing="Release firmado con el keystore del proyecto."
+          else
+            signing="APK de prueba **firmado con clave debug** (aún no hay secretos de firma configurados)."
+          fi
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
+          ## Outrun Death ${TAG} (MVP)
+
+          Arena FPS minimalista para Android: raycasting a 60 FPS, auto-fire, dash y oleadas infinitas en un APK de menos de 1 MB.
+
+          ### Descarga
+          - **APK:** \`outrun-death.apk\` — ${APK_SIZE_KB} KB, Android 8.0+ (API 26), ARM \`arm64-v8a\` / \`armeabi-v7a\`.
+          - **Firma:** ${signing}
+          - **SHA-256:** \`${APK_SHA256}\`
+
+          ### Incluye
+          - Núcleo determinista en Rust (estado, DDA 320×180, entidades, oleadas, combo, eventos) + shell Kotlin/Canvas con render hardware.
+          - Imp perseguidor, Ojo/Torreta con proyectiles esquivables y Barril explosivo con reacción en cadena.
+          - Auto-fire con hit marker, escopeta 2D con retroceso y fogonazo, chispas; combo «Sangre = Combo» con barra de 3 s y orbes que curan.
+          - HUD + radar circular, 8 SFX sintetizados en memoria (sin archivos de audio) y hápticos.
+          - Sin permiso de red, sin anuncios, 100 % offline. Licencia MIT.
+
+          ### Verificación
+          - 69 tests Rust + 22 tests Kotlin, Clippy y lint sin warnings; 60 fps medidos en Xiaomi 2312CRNCCL (Android 16).
+          - Métricas completas: https://github.com/miravosqueinteresante/outrun-death/blob/main/docs/metrics.md
+
+          Landing: https://miravosqueinteresante.github.io/outrun-death/
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${APK_ASSET}#${APK_ASSET}" --clobber
+          else
+            gh release create "$TAG" "${APK_ASSET}#${APK_ASSET}" --title "Outrun Death ${TAG} — MVP" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi

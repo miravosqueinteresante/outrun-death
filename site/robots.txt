@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://miravosqueinteresante.github.io/outrun-death/sitemap.xml
