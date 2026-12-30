@@ -2,7 +2,7 @@
 
 > **Nombre de trabajo:** **Outrun Death** (provisional, aprobado el 2026-12-30). Reemplaza al nombre anterior "DOOM Express". Ver `docs/decisions/ADR-001-nombre-de-trabajo-outrun-death.md`.
 >
-> **Estado:** pre-desarrollo. Spec, plan de tareas y arquitectura definidos en `docs/`.
+> **Estado:** MVP **v0.1.0** publicado (2026-12-30). Landing: https://miravosqueinteresante.github.io/outrun-death/ · Release: https://github.com/miravosqueinteresante/outrun-death/releases/tag/v0.1.0 · Métricas: `docs/metrics.md` · Spec/plan/ADRs en `docs/`. La release `v0.1.0` es build de prueba firmada con clave debug; el keystore propio en GitHub Secrets queda pendiente.
 
 ## 1. Visión General
 * **Objetivo:** Crear un juego Android de acción frenética en primera persona estilo FPS clásico de los 90 (inspiración: *DOOM*, 1993) que sea **simple, ultra liviano (< 5 MB), offline-first y gratis de construir**.

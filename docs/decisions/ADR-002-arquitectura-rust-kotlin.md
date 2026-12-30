@@ -58,3 +58,14 @@ Adoptar **R2**:
 - **Rendimiento:** el framebuffer de 320×180 en Rust es barato; Kotlin solo copia un `Bitmap` y lo dibuja escalado; HUD por `Canvas`. Objetivo: 60 FPS estables con frame time ≤ 16,6 ms en dispositivo medio.
 - **Distribución:** el APK se publica en GitHub Releases; GitHub Pages solo aloja la landing; no hay demo online jugable.
 - **Pendiente:** instalar toolchain y NDK, crear el repo, scaffold de `core/` y `android/`, y validar la compilación de punta a punta antes de desarrollar el juego.
+
+## Actualización 2026-12-30 — decisiones tomadas durante la implementación
+
+La arquitectura R2 se mantiene; estos ajustes concretos se validaron en dispositivo real y CI:
+
+- **Puente JNI final:** `nativeVersion`, `nativeInit(seed)`, `nativeShutdown`, `nativeUpdate(moveX, moveY, turn, dash, dtMs)`, `nativeRender`, `nativeFrameBuffer(): ByteBuffer` (directo sobre el framebuffer de Rust, sin copia), `nativeState(IntArray)` (13 ints), `nativeDrainEvents(IntArray): Int`, `nativeRadar(FloatArray): Int` y `nativeDashCooldownMs`. `turn` es delta de ángulo en radianes por frame (limitado a 0,5 rad); sin `resize` (resolución fija 320×180 y aspect-fit en Android).
+- **Presentación:** `SurfaceHolder.lockHardwareCanvas()` (API 26+) resultó decisivo: con Canvas software el frame quedaba en 16–18 ms (~55 fps) en el Xiaomi de pruebas; con Canvas hardware, 60 fps estables y avg 4–8 ms. Se mantiene `RGBA_8888` (OPAQUE/RGB_565 multiplicaba el blit por 4).
+- **Tamaño:** release con R8 (`isMinifyEnabled` + `isShrinkResources`) y regla `-keep` solo para `GameBridge`: **0,59 MB** con las dos ABIs.
+- **Audio/hápticos:** SFX PCM16 sintetizados en memoria (`AudioTrack` MODE_STATIC por efecto) y `VibrationEffect`; se despachan desde un hilo dedicado para no añadir stutter al hilo de render.
+- **Distribución:** Pages con `build_type=workflow` (`pages.yml`); `android-release.yml` firma con `OUTRUN_KEYSTORE*` si existen los 4 secretos y, si no hay ninguno, publica un APK debug de prueba con aviso explícito (caso de `v0.1.0`); configuración parcial falla con error claro.
+- **Verificación:** 69 tests Rust + 22 Kotlin, Clippy y lint sin warnings; métricas en `docs/metrics.md`.

@@ -15,7 +15,7 @@ Construir el MVP jugable de **Outrun Death**: un FPS de arena retro para Android
 ## Assumptions (a confirmar si algo no coincide)
 1. Repositorio GitHub público: `miravosqueinteresante/outrun-death`; Pages en `https://miravosqueinteresante.github.io/outrun-death/`; no hay juego web online.
 2. Application ID: `com.outrundeath.game`; `minSdk 26`, `compileSdk 37.1`, `targetSdk 36`.
-3. ABIs del MVP: `arm64-v8a` y `armeabi-v7a` (el dispositivo de prueba Xiaomi 2312CRNCCL es 32-bit; APK debug ~1,44 MB).
+3. ABIs del MVP: `arm64-v8a` y `armeabi-v7a` (el dispositivo de prueba Xiaomi 2312CRNCCL es 32-bit; APK release 0,59 MB, debug ~1,4–1,7 MB).
 4. Sin Compose ni librerías Android pesadas: `SurfaceView`/`Canvas` + APIs oficiales.
 5. Sin assets externos: texturas/sprites procedurales y audio sintetizado por código (osciladores/ruido).
 6. Pantalla en orientación **landscape** (arena FPS horizontal); se ignora el eje vertical de cámara.
@@ -165,8 +165,19 @@ Convenciones: nombres en inglés en código; constantes de balance en `config.rs
 6. Landing en Pages con botón de descarga que apunta al APK de la última Release; release `v0.1.0` con `outrun-death.apk` descargable.
 7. README con quick start, comandos, arquitectura y métricas medidas.
 
-## Open Questions
-- ¿Licencia del repo? (MIT / Apache-2.0 / sin licencia) — pendiente de decisión del humano.
-- ¿Firma release: keystore propio en GitHub Secrets (recomendado) o APK debug para primeras pruebas?
-- ¿Se aprueba `applicationId = com.outrundeath.game` y orientación landscape?
-- ¿Verificación de marca de "Outrun Death" antes de publicar la landing pública? (provisional aceptado)
+## Open Questions (resueltas el 2026-12-30)
+
+- **Licencia:** MIT (aprobada; `LICENSE` en el repo).
+- **Firma release:** APK debug para las primeras pruebas (`v0.1.0` publicada como build de prueba); keystore propio en GitHub Secrets (`OUTRUN_KEYSTORE_BASE64`, `OUTRUN_KEYSTORE_PASSWORD`, `OUTRUN_KEY_ALIAS`, `OUTRUN_KEY_PASSWORD`) pendiente de configurar por el humano para publicar el release firmado (~0,6 MB). El workflow hace fallback documentado a debug si no hay secretos y falla claro si la configuración es parcial.
+- **`applicationId` y orientación:** aprobados `com.outrundeath.game` y landscape (`sensorLandscape`).
+- **Marca:** "Outrun Death" aceptado como nombre de trabajo para landing y release, con descargo de afiliación en la landing; verificación formal de marca pendiente antes de difundir masivamente (ADR-001).
+
+## Estado de éxito (2026-12-30)
+
+1. `cargo test --manifest-path core/Cargo.toml` — **69 tests OK**.
+2. `./gradlew :app:assembleRelease` — **0,59 MB** (R8, `arm64-v8a` + `armeabi-v7a`); release firmado con clave debug local 0,61 MB.
+3. En dispositivo (Xiaomi 2312CRNCCL, Android 16): partida completa verificada — oleadas, 3 entidades, auto-fire, dash, combo que sube y resetea a 3 s, orbes, HUD + radar, game over y reinicio instantáneo; audio (logcat 8/8 pistas) y hápticos implementados (confirmación auditiva/táctil manual pendiente).
+4. Frame time: **60,0–60,2 fps**, avg 4–8 ms en release; sin asignaciones por frame en render/HUD (bitmaps y strings cacheados).
+5. Audio 100 % sintetizado en memoria; **0 archivos de audio** en el APK.
+6. Landing en Pages con botón de descarga funcional → `v0.1.0` con `outrun-death.apk` (build de prueba debug) descargable e instalable.
+7. README con quick start, comandos, arquitectura, métricas medidas, CI y release.

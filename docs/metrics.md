@@ -60,6 +60,21 @@ Presupuesto a 60 fps: 16,6 ms. En régimen normal el trabajo por frame queda en 
 - **Hápticos:** permiso `VIBRATE: granted=true`; pulsos implementados (percepción manual pendiente).
 - **Pausa/reanudación:** HOME → relanzar recrea la superficie y el hilo sin crash.
 
+## Distribución (v0.1.0, 2026-12-30)
+
+| Elemento | Resultado |
+|---|---|
+| Landing GitHub Pages | https://miravosqueinteresante.github.io/outrun-death/ — HTTP 200; workflow `pages.yml` en verde (run 52785531350 con Node 24) |
+| Lighthouse (sobre HTTP) | Accesibilidad **100** · Best Practices **100** · SEO **100**, 0 fallos |
+| Release | https://github.com/miravosqueinteresante/outrun-death/releases/tag/v0.1.0 |
+| Asset estable | `outrun-death.apk` — 1 504 872 bytes (1469 KB en notas de release) |
+| Firma de `v0.1.0` | **Fallback debug** (sin secretos de firma configurados); nota visible en la Release |
+| SHA-256 del APK | `bde9d54c3d4537903d9fe4dbcf3169eec7d957795908d51c59320ab47dc44880` |
+| Workflow de release | run 52786746006 en verde: Rust tests+clippy, cargo-ndk (2 ABIs), Gradle tests+lint, verificación < 5 MB y `.so`, publicación |
+| Verificación del APK descargado | Descargado de la URL estable → `adb install` OK en Xiaomi 2312CRNCCL → logcat `core v0.1.0`, `audio synth listo: 8/8`, 60 fps, bajas y score |
+
+El APK release firmado con keystore propio (~0,6 MB con R8) se publicará cuando se configuren los 4 secretos `OUTRUN_KEYSTORE_BASE64`, `OUTRUN_KEYSTORE_PASSWORD`, `OUTRUN_KEY_ALIAS` y `OUTRUN_KEY_PASSWORD` (ver README → CI y release).
+
 ## Pendiente / limitaciones conocidas
 
 - Verificación auditiva y háptica manual por el usuario (no medible por ADB).

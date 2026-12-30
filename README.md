@@ -6,7 +6,7 @@ Arena FPS minimalista para Android: acción retro en primera persona, partidas d
 - **Android:** Kotlin + `SurfaceView`/Canvas con `lockHardwareCanvas()` (`android/`) — presentación del framebuffer, HUD, radar, viewmodel de escopeta, controles táctiles, audio sintetizado y hápticos.
 - **Distribución:** GitHub Releases (APK) + GitHub Pages (landing de presentación, sin juego online).
 
-> **Estado:** MVP jugable completo (Fases 0–2). Nombre de trabajo *Outrun Death* (ver ADR-001). Distribución en preparación (Fase 3).
+> **Estado:** MVP v0.1.0 publicado. Landing: https://miravosqueinteresante.github.io/outrun-death/ · Release: https://github.com/miravosqueinteresante/outrun-death/releases/tag/v0.1.0 · Nombre de trabajo *Outrun Death* (ver ADR-001).
 
 ## Jugabilidad
 
@@ -37,7 +37,11 @@ Capturas reales del dispositivo incluidas en la landing (`site/assets/`) y en [`
 
 ## Descarga
 
-APK estable de la última Release: `https://github.com/miravosqueinteresante/outrun-death/releases/latest/download/outrun-death.apk` (se publica con `v0.1.0`; ver Fase 3 del plan).
+- **Landing:** https://miravosqueinteresante.github.io/outrun-death/
+- **APK (última Release):** https://github.com/miravosqueinteresante/outrun-death/releases/latest/download/outrun-death.apk
+- **Release v0.1.0:** https://github.com/miravosqueinteresante/outrun-death/releases/tag/v0.1.0
+
+> `v0.1.0` es una **build de prueba firmada con clave debug** (aún no hay keystore de release en GitHub Secrets; ver [CI y release](#ci-y-release)). El APK release compilado con R8 pesa 0,59 MB; la build debug publicada pesa 1,43 MB.
 
 Requisitos: Android 8.0+ (API 26), ARM (`arm64-v8a` o `armeabi-v7a`), ~2 MB de almacenamiento. Sin permisos de red; solo `VIBRATE` para feedback háptico. 100 % offline.
 
@@ -78,7 +82,8 @@ Dispositivo de prueba: **Xiaomi 2312CRNCCL** (Android 16, SDK 36, `armeabi-v7a` 
 |---|---|
 | APK release (sin firmar, `arm64-v8a` + `armeabi-v7a`) | **615,6 KB (0,59 MB)** |
 | APK release firmado (clave debug, prueba local) | 624,3 KB (0,61 MB) |
-| APK debug | 1,68 MB |
+| APK debug (publicado en `v0.1.0`) | 1 504 872 B (1,43 MB) |
+| APK debug local | 1,68 MB |
 | Tamaño de `liboutrun_core.so` | ~317 KB (`arm64-v8a`), ~218 KB (`armeabi-v7a`) |
 | FPS en partida (release, idle) | **60,0–60,2 fps**; avg 4,2–7,7 ms; worst 7–10 ms |
 | Reparto del frame | Rust (update+render) 2,2–4,8 ms · copia framebuffer 0,25–0,4 ms · draw/registro GPU 0,9–2,7 ms |
@@ -130,11 +135,55 @@ export OUTRUN_KEY_ALIAS=...
 export OUTRUN_KEY_PASSWORD=...
 ./gradlew :app:assembleRelease
 
-# --- Landing local (Fase 3) ---
-cd site && npx serve .
+# --- Landing local ---
+cd site && npx serve .        # o: node -e "servidor estático simple en :8080"
+
+# --- Regenerar assets SVG de la landing (wordmark, sprites, favicon) ---
+node site/tools/generate-assets.mjs
 ```
 
 El proyecto Android necesita `android/local.properties` con `sdk.dir=...` (ignorado por git).
+
+## CI y release
+
+Workflows en `.github/workflows/`:
+
+- **`pages.yml`** — en cada push a `main` que toque `site/**` (o manual): publica `site/` en GitHub Pages. Pages está configurado con `build_type=workflow`.
+- **`android-release.yml`** — en tags `v*` o `workflow_dispatch` (input `version`): instala Rust + targets + `cargo-ndk` + NDK r29 + JDK 21 + Android SDK; corre `cargo test`, `cargo clippy -D warnings`, `testDebugUnitTest` y `lintDebug`; compila los `.so` de ambas ABIs; ensambla el APK; verifica que pese < 5 MB y contenga `lib/arm64-v8a/liboutrun_core.so` y `lib/armeabi-v7a/liboutrun_core.so`; y publica la Release con el asset estable **`outrun-death.apk`** más SHA-256 y notas.
+
+### Firma del release
+
+El workflow lee 4 secretos del repositorio (Settings → Secrets and variables → Actions):
+
+| Secreto | Contenido |
+|---|---|
+| `OUTRUN_KEYSTORE_BASE64` | `base64 -w0 release.keystore` (keystore PKCS12/JKS) |
+| `OUTRUN_KEYSTORE_PASSWORD` | contraseña del keystore |
+| `OUTRUN_KEY_ALIAS` | alias de la clave |
+| `OUTRUN_KEY_PASSWORD` | contraseña de la clave |
+
+Comportamiento:
+
+- **Los 4 presentes** → `assembleRelease` firmado con el keystore (R8 + shrinkResources, ~0,6 MB) y se publica ese APK.
+- **Ninguno presente** → se publica el APK **debug** de prueba (~1,43 MB) con un `::warning::` y una nota en la Release (es lo que pasó con `v0.1.0`).
+- **Configuración parcial** → el workflow falla con un error claro indicando qué secretos faltan.
+
+Ejemplo para generar el keystore (guardarlo fuera del repo; p. ej. `%USERPROFILE%\.android\outrun-release.keystore`):
+
+```bash
+keytool -genkeypair -v -keystore outrun-release.keystore -alias outrun -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 outrun-release.keystore   # pegar como OUTRUN_KEYSTORE_BASE64
+gh secret set OUTRUN_KEYSTORE_BASE64 --repo miravosqueinteresante/outrun-death < keystore.b64
+gh secret set OUTRUN_KEYSTORE_PASSWORD --repo miravosqueinteresante/outrun-death
+gh secret set OUTRUN_KEY_ALIAS --repo miravosqueinteresante/outrun-death
+gh secret set OUTRUN_KEY_PASSWORD --repo miravosqueinteresante/outrun-death
+```
+
+Para cortar una release: `git tag v0.1.1 && git push origin v0.1.1` (o `gh workflow run android-release.yml -f version=v0.1.1`).
+
+## Landing (GitHub Pages)
+
+`site/` es HTML + CSS + JS estáticos sin dependencias externas ni fuentes remotas: dirección visual arcade/brutalista (paleta sangre/naranja, pixel-art, marcos CRT), wordmark y sprites SVG generados desde los mismos patrones del juego, capturas reales del dispositivo y métricas honestas. Lighthouse (sobre HTTP): **Accesibilidad 100 · Best Practices 100 · SEO 100**.
 
 ## Documentación
 

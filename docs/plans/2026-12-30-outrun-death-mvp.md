@@ -274,42 +274,44 @@ Toolchain (Rust, targets, cargo-ndk, NDK)
 **Description:** Crear `site/index.html`, `styles.css`, assets (logo/sprite procedural, capturas); secciones: hero con nombre y tagline, qué es, características, cómo se juega, requisitos Android, botón **"Descargar APK"** (`https://github.com/miravosqueinteresante/outrun-death/releases/latest/download/outrun-death.apk`), sección de ingeniería (Rust + métricas). Workflow `pages.yml` con `actions/configure-pages`, `upload-pages-artifact`, `deploy-pages` desde `site/`.
 
 **Acceptance criteria:**
-- [ ] La landing carga en `https://miravosqueinteresante.github.io/outrun-death/`.
-- [ ] El botón de descarga apunta al asset estable de la última release.
-- [ ] Responsive y sin dependencias externas pesadas.
+- [x] La landing carga en `https://miravosqueinteresante.github.io/outrun-death/` (HTTP 200; `pages.yml` verde con actions/checkout@v7, configure-pages@v6, upload-pages-artifact@v5, deploy-pages@v5; Pages con `build_type=workflow`).
+- [x] El botón de descarga apunta al asset estable de la última release (`releases/latest/download/outrun-death.apk`): descargado (1 504 872 B), instalado y ejecutado en el Xiaomi.
+- [x] Responsive y sin dependencias externas pesadas: HTML/CSS/JS propios, sin fuentes remotas; capturas reales (3 PNG ~140 KB), wordmark/sprites/favicon SVG generados con `site/tools/generate-assets.mjs`; revisada a 390 px y 820 px; Lighthouse sobre HTTP: Accesibilidad 100 · Best Practices 100 · SEO 100.
 
-**Verification:** workflow de Pages verde + abrir la URL y revisar.
+**Verification:** workflow de Pages verde + URL pública + Lighthouse + capturas en el navegador.
 **Dependencies:** Task 2.
-**Files likely touched:** `site/index.html`, `site/styles.css`, `site/assets/*`, `.github/workflows/pages.yml`.
+**Files likely touched:** `site/index.html`, `site/styles.css`, `site/app.js`, `site/assets/*`, `site/robots.txt`, `site/sitemap.xml`, `site/tools/generate-assets.mjs`, `.github/workflows/pages.yml`.
 **Estimated scope:** M.
 
 ### Task 17: Workflow de build y release del APK
 **Description:** `android-release.yml`: en tag `v*` (y `workflow_dispatch`), instala Rust + targets + NDK + `cargo-ndk`, compila `.so`, corre `cargo test`, ensambla APK release firmado con keystore en GitHub Secrets, lo renombra a `outrun-death.apk` y lo adjunta a la Release. Fallback documentado de APK debug si faltan secretos.
 
 **Acceptance criteria:**
-- [ ] Push de tag `v0.1.0` genera Release con `outrun-death.apk` descargable.
-- [ ] El APK se instala y ejecuta en Android.
-- [ ] El workflow falla claro si faltan secretos.
+- [x] Tag `v0.1.0` → Release con `outrun-death.apk` descargable: `android-release.yml` (tag `v*` + `workflow_dispatch`) ejecutado en verde (Rust tests+clippy, cargo-ndk 2 ABIs, Gradle tests+lint, verificación < 5 MB y `.so` presentes, publicación con SHA-256). Release `v0.1.0` publicada (tag creado por la Release); URL estable descargada y verificada.
+- [x] El APK se instala y ejecuta en Android: descargado de la URL pública e instalado en Xiaomi 2312CRNCCL; logcat `core v0.1.0`, `audio synth listo: 8/8`, 60 fps, bajas y score funcionando.
+- [x] El workflow falla claro si faltan secretos: los 4 secretos → release firmado (R8, ~0,6 MB); ninguno → fallback a APK debug con `::warning::` y nota en la Release (caso de `v0.1.0`); configuración parcial → error indicando qué secretos faltan. Probados el fallback y el error claro.
+- [x] `.gitattributes` + `gradlew` ejecutable (LF en índice) para CI Linux.
 
-**Verification:** `gh release view v0.1.0` + descarga e instalación del asset.
+**Verification:** `gh run watch` verde + `gh release view v0.1.0` + descarga del asset + instalación en dispositivo.
 **Dependencies:** Tasks 15, 16.
-**Files likely touched:** `.github/workflows/android-release.yml`, `android/app/build.gradle.kts`, `android/keystore.properties.example`.
+**Files likely touched:** `.github/workflows/android-release.yml`, `android/app/build.gradle.kts`, `.gitattributes`, README (sección CI y release).
 **Estimated scope:** M.
 
 ### Task 18: README y documentación final
 **Description:** README con descripción, quick start, comandos (Rust/Android/Pages), arquitectura (enlace a ADRs/spec), métricas (APK, FPS), capturas y cómo descargar. Actualizar contexto/ADR si algo cambió.
 
 **Acceptance criteria:**
-- [ ] Un tercero puede clonar, compilar y correr el proyecto siguiendo el README.
-- [ ] Enlaces a docs, ADRs, landing y release funcionando.
+- [x] Un tercero puede clonar, compilar y correr el proyecto siguiendo el README: el workflow de release compila desde cero en `ubuntu-latest` con los mismos comandos (Rust + cargo-ndk + Gradle + tests + lint); README con quick start, comandos, arquitectura, controles, métricas, CI/secrets y landing.
+- [x] Enlaces a docs, ADRs, landing y release funcionando: README, `docs/metrics.md`, landing pública y Release `v0.1.0` verificadas (HTTP 200 / descarga OK).
 
-**Verification:** revisión manual del README + links.
+**Verification:** revisión del README + comprobación de URLs públicas; CI en verde.
 **Dependencies:** Task 17.
-**Files likely touched:** `README.md`, docs.
+**Files likely touched:** `README.md`, `docs/metrics.md`, `docs/specs/*`, `docs/decisions/ADR-002*`, `contexto_del_proyecto_outrun_death.md`.
 **Estimated scope:** S.
 
 ### Checkpoint: Publicado
-- [ ] Landing online con descarga funcional; Release `v0.1.0` publicada; docs completos.
+- [x] Landing online con descarga funcional; Release `v0.1.0` publicada; docs completos.
+- [ ] Revisión final del humano: escucha/hápticos en dispositivo; decidir si se configura keystore propio en Secrets y se corta `v0.1.0` firmado (o `v0.1.1`); verificación de marca antes de difundir (ADR-001).
 
 ---
 
