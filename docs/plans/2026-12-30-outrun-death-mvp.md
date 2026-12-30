@@ -137,9 +137,9 @@ Toolchain (Rust, targets, cargo-ndk, NDK)
 **Description:** Proyectar paredes con DDA, sombreado por distancia (niebla negra), techo negro y suelo gris oscuro planos; escribir RGBA en buffer; tests de rayos conocidos, distancias, sombreado y que el buffer cambia con la cámara.
 
 **Acceptance criteria:**
-- [ ] Rayos cardinales/diagonales devuelven la celda/distancia esperada (tests).
-- [ ] El framebuffer tiene techo, suelo y franjas de pared con sombreado monótono.
-- [ ] Render por frame sin asignaciones en el camino caliente (buffer preasignado).
+- [x] Rayos cardinales/diagonales devuelven la celda/distancia esperada (tests).
+- [x] El framebuffer tiene techo, suelo y franjas de pared con sombreado monótono.
+- [x] Render por frame sin asignaciones en el camino caliente (buffer preasignado).
 
 **Verification:** `cargo test --manifest-path core/Cargo.toml` (tests `raycast`).
 **Dependencies:** Task 6.
@@ -150,9 +150,9 @@ Toolchain (Rust, targets, cargo-ndk, NDK)
 **Description:** `GameBridge` expone `init/update/render/state`; `GameSurfaceView` crea un `Bitmap` 320×180 y un `ByteBuffer` directo; Rust escribe el frame; Kotlin copia al `Bitmap` y lo dibuja escalado nearest-neighbor en `Canvas` con loop a 60 fps (Choreographer o hilo de render); pausa/reanuda correctamente.
 
 **Acceptance criteria:**
-- [ ] Se ve la arena renderizada por Rust a pantalla completa, orientación landscape.
-- [ ] El loop no bloquea el hilo de UI; pausa/reanudación no crashea.
-- [ ] Frame time dentro de presupuesto en dispositivo (medición inicial).
+- [x] Se ve la arena renderizada por Rust a pantalla completa, orientación landscape (aspect-fit 16:9, screenshot verificado en Xiaomi 2312CRNCCL 1650×720).
+- [x] El loop no bloquea el hilo de UI; pausa/reanudación no crashea (HOME → relanzar: nuevo `surfaceCreated`, sin FATAL EXCEPTION).
+- [x] Frame time dentro de presupuesto en dispositivo: 60 fps, avg 16,6 ms, worst ~17,6 ms (primer segundo 58,8 fps por warm-up).
 
 **Verification:** `./gradlew.bat :app:assembleDebug` + prueba manual en dispositivo/emulador.
 **Dependencies:** Tasks 5, 7.
