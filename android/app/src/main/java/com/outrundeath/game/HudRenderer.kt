@@ -13,11 +13,12 @@ import kotlin.math.max
  * - Arriba izquierda: `WAVE`.
  * - Arriba centro: `COMBO xN` + barra de tiempo (3 s).
  * - Arriba derecha: `SCORE`.
- * - Abajo izquierda: `HP %`.
- * - Overlay de `GAME OVER` con `TAP TO RESTART`.
+ * - Abajo izquierda: `HP %` + estado (`AUTO-FIRE · FOES n`).
+ * - Overlay de `GAME OVER` con resumen y `TAP TO RESTART`.
  *
- * Los textos se cachean y solo se regeneran cuando cambia su valor, para no
- * asignar memoria en cada frame.
+ * Rendimiento: paints reutilizables y strings cacheados (solo se regeneran
+ * cuando cambia su valor). El texto usa el glyph cache de Skia: `drawText` con
+ * antialiasing resultó más rápido que blitear Bitmaps de texto en Canvas software.
  */
 class HudRenderer {
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -31,6 +32,10 @@ class HudRenderer {
     }
     private val hpPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    private val statusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+        color = Color.rgb(186, 186, 198)
     }
     private val barBgPaint = Paint().apply { color = Color.argb(110, 255, 255, 255) }
     private val barFgPaint = Paint().apply { color = Color.rgb(255, 109, 0) }
@@ -53,7 +58,7 @@ class HudRenderer {
     }
     private val comboBar = RectF()
 
-    // Caché de textos (evita alocaciones por frame).
+    // Caché de strings (evita crear String cada frame).
     private var cachedWave = Int.MIN_VALUE
     private var waveText = ""
     private var cachedScore = Int.MIN_VALUE
@@ -62,6 +67,8 @@ class HudRenderer {
     private var comboText = ""
     private var cachedHp = Int.MIN_VALUE
     private var hpText = ""
+    private var cachedFoes = Int.MIN_VALUE
+    private var statusText = ""
     private var cachedSummary = Long.MIN_VALUE
     private var summaryText = ""
 
@@ -73,6 +80,7 @@ class HudRenderer {
         val comboTimer = state[StateIndex.COMBO_TIMER_MS]
         val score = state[StateIndex.SCORE]
         val hp = state[StateIndex.HP]
+        val foes = state[StateIndex.ENEMIES_ALIVE]
         val gameOver = state[StateIndex.GAME_OVER] != 0
 
         if (wave != cachedWave) {
@@ -91,6 +99,10 @@ class HudRenderer {
         if (hp != cachedHp) {
             cachedHp = hp
             hpText = "HP $hp%"
+        }
+        if (foes != cachedFoes) {
+            cachedFoes = foes
+            statusText = "AUTO-FIRE · FOES $foes"
         }
 
         val margin = h * 0.045f
@@ -121,6 +133,11 @@ class HudRenderer {
         hpPaint.textAlign = Paint.Align.LEFT
         hpPaint.color = if (hp <= 30) Color.rgb(229, 57, 53) else Color.WHITE
         canvas.drawText(hpText, margin, h - margin, hpPaint)
+
+        // Estado del arma (auto-fire) y enemigos vivos.
+        statusPaint.textSize = h * 0.036f
+        statusPaint.textAlign = Paint.Align.LEFT
+        canvas.drawText(statusText, margin, h - margin - h * 0.066f, statusPaint)
 
         if (gameOver) {
             canvas.drawRect(0f, 0f, w, h, overlayPaint)

@@ -1,19 +1,25 @@
 package com.outrundeath.game
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Game feel de combate dibujado con Canvas (paints y paths reutilizables, sin
- * alocaciones por frame):
+ * Game feel de combate dibujado con Canvas:
  * - Viewmodel 2D de escopeta abajo al centro, con retroceso ([StateIndex.RECOIL_MS]).
  * - Fogonazo en la boca de los cañones ([StateIndex.FLASH_MS]).
  * - Hit marker en el centro de la mira ([StateIndex.HIT_MARKER_MS]).
  * - Flash rojo en los bordes al recibir daño ([StateIndex.HURT_FLASH_MS]).
+ *
+ * Rendimiento: la escopeta en reposo (muchos rects) se pre-renderiza una sola vez
+ * en un Bitmap por tamaño de pantalla; cada frame solo se blitea desplazada por el
+ * retroceso. El fogonazo y el hit marker solo se dibujan durante sus ventanas
+ * breves. Sin alocaciones por frame en régimen estable.
  */
 class WeaponRenderer {
     private val gunBody = Paint().apply { color = Color.rgb(34, 34, 44) }
@@ -22,6 +28,7 @@ class WeaponRenderer {
     private val gunHighlight = Paint().apply { color = Color.rgb(130, 130, 152) }
     private val wood = Paint().apply { color = Color.rgb(124, 72, 38) }
     private val woodDark = Paint().apply { color = Color.rgb(84, 46, 24) }
+    private val rail = Paint().apply { color = Color.rgb(48, 48, 60) }
     private val flashAmber = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 170, 40) }
     private val flashWhite = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val flashCore = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 240, 150) }
@@ -32,6 +39,11 @@ class WeaponRenderer {
     }
     private val hurtPaint = Paint().apply { color = Color.rgb(229, 57, 53) }
     private val flashPath = Path()
+
+    private var gunBitmap: Bitmap? = null
+    private var gunH = -1f
+    private var gunHalfW = 0
+    private var gunTopY = 0f
 
     fun draw(canvas: Canvas, state: IntArray) {
         val w = canvas.width.toFloat()
@@ -53,10 +65,11 @@ class WeaponRenderer {
             canvas.drawRect(w - side, 0f, w, h, hurtPaint)
         }
 
-        // 2) Escopeta con retroceso y fogonazo.
+        // 2) Escopeta pre-renderizada, desplazada por el retroceso.
         val cx = w * 0.5f
         val push = recoilOffsetPx(recoilMs, h)
-        drawShotgun(canvas, cx, h, push)
+        val gun = ensureGun(h)
+        canvas.drawBitmap(gun, cx - gunHalfW, gunTopY + push, null)
         if (flashMs > 0) {
             drawMuzzleFlash(canvas, cx, h, push, flashMs)
         }
@@ -75,35 +88,57 @@ class WeaponRenderer {
         }
     }
 
-    private fun drawShotgun(canvas: Canvas, cx: Float, h: Float, push: Float) {
-        val barrelTop = h * 0.655f + push
-        val barrelBottom = h * 0.86f + push
+    /** Pre-renderiza la escopeta en reposo para el tamaño de pantalla actual. */
+    private fun ensureGun(h: Float): Bitmap {
+        gunBitmap?.let { if (h == gunH) return it }
+        gunBitmap?.recycle()
         val barrelHalf = h * 0.092f
         val gap = h * 0.014f
+        val barrelTop = h * 0.655f
+        val barrelBottom = h * 0.86f
+        val pumpHalf = barrelHalf + h * 0.016f
+        val pumpTop = h * 0.815f
+        val pumpBottom = h * 0.895f
+        val bodyHalf = barrelHalf + h * 0.036f
+        val bodyTop = h * 0.875f
+
+        gunHalfW = ceil(bodyHalf).toInt() + 2
+        gunTopY = barrelTop - 2f
+        val height = ceil(h + 4f - gunTopY).toInt()
+        val bmp = Bitmap.createBitmap(gunHalfW * 2, height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val cx = gunHalfW.toFloat()
+        fun y(v: Float) = v - gunTopY
 
         // Cañones paralelos (izquierdo y derecho).
-        canvas.drawRect(cx - barrelHalf, barrelTop, cx - gap, barrelBottom, gunSteel)
-        canvas.drawRect(cx + gap, barrelTop, cx + barrelHalf, barrelBottom, gunSteel)
+        c.drawRect(cx - barrelHalf, y(barrelTop), cx - gap, y(barrelBottom), gunSteel)
+        c.drawRect(cx + gap, y(barrelTop), cx + barrelHalf, y(barrelBottom), gunSteel)
         // Brillos metálicos.
-        canvas.drawRect(cx - barrelHalf, barrelTop, cx - barrelHalf + h * 0.014f, barrelBottom, gunHighlight)
-        canvas.drawRect(cx + gap, barrelTop, cx + gap + h * 0.014f, barrelBottom, gunHighlight)
+        c.drawRect(cx - barrelHalf, y(barrelTop), cx - barrelHalf + h * 0.014f, y(barrelBottom), gunHighlight)
+        c.drawRect(cx + gap, y(barrelTop), cx + gap + h * 0.014f, y(barrelBottom), gunHighlight)
         // Bocas oscuras.
-        canvas.drawRect(cx - barrelHalf, barrelTop, cx - gap, barrelTop + h * 0.020f, gunDark)
-        canvas.drawRect(cx + gap, barrelTop, cx + barrelHalf, barrelTop + h * 0.020f, gunDark)
+        c.drawRect(cx - barrelHalf, y(barrelTop), cx - gap, y(barrelTop + h * 0.020f), gunDark)
+        c.drawRect(cx + gap, y(barrelTop), cx + barrelHalf, y(barrelTop + h * 0.020f), gunDark)
+        // Banda central entre cañones.
+        c.drawRect(cx - gap, y(barrelTop + h * 0.03f), cx + gap, y(barrelBottom), rail)
 
         // Guardamanos de madera.
-        val pumpTop = h * 0.815f + push
-        val pumpBottom = h * 0.895f + push
-        val pumpHalf = barrelHalf + h * 0.016f
-        canvas.drawRect(cx - pumpHalf, pumpTop, cx + pumpHalf, pumpBottom, wood)
-        canvas.drawRect(cx - pumpHalf, pumpTop, cx + pumpHalf, pumpTop + h * 0.012f, woodDark)
-        canvas.drawRect(cx - pumpHalf, pumpBottom - h * 0.012f, cx + pumpHalf, pumpBottom, woodDark)
+        c.drawRect(cx - pumpHalf, y(pumpTop), cx + pumpHalf, y(pumpBottom), wood)
+        c.drawRect(cx - pumpHalf, y(pumpTop), cx + pumpHalf, y(pumpTop + h * 0.012f), woodDark)
+        c.drawRect(cx - pumpHalf, y(pumpBottom - h * 0.012f), cx + pumpHalf, y(pumpBottom), woodDark)
+        // Estrías del guardamanos.
+        for (i in -2..2) {
+            val lineX = cx + i * h * 0.024f
+            c.drawRect(lineX, y(pumpTop + h * 0.022f), lineX + h * 0.008f, y(pumpBottom - h * 0.022f), woodDark)
+        }
 
         // Recámara / cuerpo.
-        val bodyTop = h * 0.875f + push
-        val bodyHalf = barrelHalf + h * 0.036f
-        canvas.drawRect(cx - bodyHalf, bodyTop, cx + bodyHalf, h + push + 2f, gunBody)
-        canvas.drawRect(cx - bodyHalf, bodyTop, cx + bodyHalf, bodyTop + h * 0.016f, gunDark)
+        c.drawRect(cx - bodyHalf, y(bodyTop), cx + bodyHalf, y(h + 2f), gunBody)
+        c.drawRect(cx - bodyHalf, y(bodyTop), cx + bodyHalf, y(bodyTop + h * 0.016f), gunDark)
+
+        gunBitmap = bmp
+        gunH = h
+        return bmp
     }
 
     private fun drawMuzzleFlash(canvas: Canvas, cx: Float, h: Float, push: Float, flashMs: Int) {
@@ -125,6 +160,13 @@ class WeaponRenderer {
         canvas.drawPath(flashPath, flashAmber)
         canvas.drawCircle(cx, tipY, outer * 0.55f, flashWhite)
         canvas.drawCircle(cx, tipY, inner * 0.9f, flashCore)
+    }
+
+    /** Libera el Bitmap de la escopeta (tras detener el hilo de render). */
+    fun release() {
+        gunBitmap?.recycle()
+        gunBitmap = null
+        gunH = -1f
     }
 
     companion object {

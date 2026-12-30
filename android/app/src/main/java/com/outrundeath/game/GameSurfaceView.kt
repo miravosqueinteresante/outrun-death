@@ -50,8 +50,10 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     private val frameInput = FrameInput()
     private val stateArray = IntArray(StateIndex.LEN)
     private val eventBuffer = IntArray(MAX_EVENTS_PER_FRAME)
+    private val radarBuffer = FloatArray(RADAR_FLOATS)
     private val hud = HudRenderer()
     private val weaponRenderer = WeaponRenderer()
+    private val radarRenderer = RadarRenderer()
 
     private val joyBasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -129,6 +131,8 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     init {
         holder.addCallback(this)
+        // RGBA_8888: mismo formato que el Bitmap del framebuffer (blit sin conversión).
+        // OPAQUE/RGB_565 fuerza conversión por píxel y dispara el frame time (~25 ms).
         holder.setFormat(PixelFormat.RGBA_8888)
         setFocusable(true)
         keepScreenOn = true
@@ -158,6 +162,8 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 Thread.currentThread().interrupt()
             }
         }
+        radarRenderer.release()
+        weaponRenderer.release()
     }
 
     private fun coreVersion(): String =
@@ -188,6 +194,9 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             var sumRustMs = 0.0
             var sumCopyMs = 0.0
             var sumDrawMs = 0.0
+            var sumBlitMs = 0.0
+            var sumSceneMs = 0.0
+            var sumHudMs = 0.0
             var worstFrameMs = 0f
 
             while (running) {
@@ -227,6 +236,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 bitmap.copyPixelsFromBuffer(frameBuffer)
                 GameBridge.nativeState(stateArray)
                 GameBridge.nativeDrainEvents(eventBuffer)
+                GameBridge.nativeRadar(radarBuffer)
                 gameOver = stateArray[StateIndex.GAME_OVER] != 0
                 val afterNative = System.nanoTime()
                 val canvas = lockCanvasSafely(holder)
@@ -244,6 +254,9 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 sumRustMs += (afterRust - t0) / 1_000_000f
                 sumCopyMs += (afterNative - afterRust) / 1_000_000f
                 sumDrawMs += (t1 - afterNative) / 1_000_000f
+                sumBlitMs += nsBlit / 1_000_000f
+                sumSceneMs += nsScene / 1_000_000f
+                sumHudMs += nsHud / 1_000_000f
                 if (frameMs > worstFrameMs) worstFrameMs = frameMs
 
                 if (t1 - fpsStartNs >= 1_000_000_000L) {
@@ -252,13 +265,17 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                         TAG,
                         String.format(
                             Locale.US,
-                            "fps=%.1f avg=%.2fms (rust=%.2fms copy=%.2fms draw=%.2fms) worst=%.2fms " +
+                            "fps=%.1f avg=%.2fms (rust=%.2fms copy=%.2fms draw=%.2fms " +
+                                "[blit=%.2f scene=%.2f hud=%.2f]) worst=%.2fms " +
                                 "| wave=%d combo=%d score=%d hp=%d kills=%d",
                             fpsFrames / seconds,
                             sumFrameMs / fpsFrames,
                             sumRustMs / fpsFrames,
                             sumCopyMs / fpsFrames,
                             sumDrawMs / fpsFrames,
+                            sumBlitMs / fpsFrames,
+                            sumSceneMs / fpsFrames,
+                            sumHudMs / fpsFrames,
                             worstFrameMs,
                             stateArray[StateIndex.WAVE],
                             stateArray[StateIndex.COMBO],
@@ -273,6 +290,9 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                     sumRustMs = 0.0
                     sumCopyMs = 0.0
                     sumDrawMs = 0.0
+                    sumBlitMs = 0.0
+                    sumSceneMs = 0.0
+                    sumHudMs = 0.0
                     worstFrameMs = 0f
                 }
 
@@ -297,7 +317,10 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     private fun lockCanvasSafely(holder: SurfaceHolder): Canvas? =
         try {
-            holder.lockCanvas()
+            // Canvas acelerado por hardware (API 26+, minSdk 26): el blit escalado
+            // nearest-neighbor (isFilterBitmap = false → GL_NEAREST) y los textos
+            // son mucho más rápidos que en Canvas software.
+            holder.lockHardwareCanvas()
         } catch (_: IllegalStateException) {
             null
         } catch (_: IllegalArgumentException) {
@@ -306,10 +329,16 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     // ------------------------------------------------------------------ dibujo
 
+    // Telemetría de sub-etapas de dibujo (ns); solo la usa el hilo de render.
+    private var nsBlit = 0L
+    private var nsScene = 0L
+    private var nsHud = 0L
+
     private fun drawFrame(canvas: Canvas, state: IntArray) {
         val cw = canvas.width
         val ch = canvas.height
-        canvas.drawColor(Color.BLACK)
+        if (state[StateIndex.GAME_OVER] == 0) canvas.drawColor(Color.BLACK)
+        val tA = System.nanoTime()
         if (state[StateIndex.GAME_OVER] == 0) {
             // Aspect-fit 16:9 con píxeles nítidos (sin filtrado).
             val scale = min(cw / VIEW_W.toFloat(), ch / VIEW_H.toFloat())
@@ -324,6 +353,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 (top + dh).roundToInt(),
             )
             canvas.drawBitmap(bitmap, null, dstRect, blitPaint)
+            val tB = System.nanoTime()
             drawTouchControls(
                 canvas,
                 cw.toFloat(),
@@ -331,8 +361,26 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 state[StateIndex.DASH_COOLDOWN_MS],
             )
             weaponRenderer.draw(canvas, state)
+            radarRenderer.draw(
+                canvas,
+                radarBuffer,
+                cw * RADAR_CX_FRACTION,
+                ch * RADAR_CY_FRACTION,
+                ch * RADAR_RADIUS_FRACTION,
+                ch.toFloat(),
+            )
+            val tC = System.nanoTime()
+            hud.draw(canvas, state)
+            val tD = System.nanoTime()
+            nsBlit = tB - tA
+            nsScene = tC - tB
+            nsHud = tD - tC
+        } else {
+            hud.draw(canvas, state)
+            nsBlit = 0L
+            nsScene = 0L
+            nsHud = System.nanoTime() - tA
         }
-        hud.draw(canvas, state)
     }
 
     private fun drawTouchControls(canvas: Canvas, cw: Float, ch: Float, dashCooldownMs: Int) {
@@ -491,6 +539,12 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         private const val TARGET_FPS = 60
         private const val MAX_DT_MS = 50
         private const val MAX_EVENTS_PER_FRAME = 32
+        private const val RADAR_FLOATS = 100
+
+        // Radar circular: abajo, a la izquierda del arma (no tapa la escopeta).
+        private const val RADAR_CX_FRACTION = 0.29f
+        private const val RADAR_CY_FRACTION = 0.80f
+        private const val RADAR_RADIUS_FRACTION = 0.125f
         private const val JOIN_TIMEOUT_MS = 2_000L
         private const val SEED = 0xD3A7
         private const val TAG = "OutrunDeath"

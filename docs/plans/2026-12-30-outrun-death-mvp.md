@@ -226,13 +226,14 @@ Toolchain (Rust, targets, cargo-ndk, NDK)
 **Description:** Dibujar con `Canvas`: `WAVE`, `COMBO xN` + barra de tiempo, `SCORE`, `HP %`, munición/estado, minimapa radar circular (jugador verde, enemigos rojos, barriles naranjas) y botón `DASH`. Leer estado desde Rust vía `state(IntArray/FloatArray)`.
 
 **Acceptance criteria:**
-- [ ] Todos los elementos del HUD reflejan el estado real en tiempo real.
-- [ ] Minimapa circular simple y legible; alto contraste.
-- [ ] Sin asignaciones por frame en el HUD (paints/reutilizables).
+- [x] Todos los elementos del HUD reflejan el estado real en tiempo real: WAVE, COMBO xN + barra de 3 s, SCORE, HP % + estado (`AUTO-FIRE · FOES n`), botón DASH con cooldown y overlay GAME OVER. Snapshot `nativeState` (13 ints) + `nativeRadar` (floats: jugador + hasta 32 blips).
+- [x] Minimapa circular simple y legible; alto contraste: jugador verde (triángulo) al centro, enemigos rojos, barriles naranjas, orbes verdes; alcance 9 celdas con clamp al borde; orientado a la mirada. Colocado abajo a la izquierda del arma (centro-izquierda) para no tapar la escopeta centrada.
+- [x] Sin asignaciones por frame en el HUD: paints/Path reutilizables, strings cacheados, base del radar (disco+anillos+jugador) y escopeta pre-renderizadas en Bitmap; textos con glyph cache de Skia.
+- [x] Rendimiento: se cambió a `SurfaceHolder.lockHardwareCanvas()` (API 26+): blit nearest-neighbor GPU + textos; frame avg 5,7–9,4 ms, 60,0–60,5 fps en Xiaomi (antes ~55 fps con Canvas software).
 
-**Verification:** Prueba manual + screenshot; tests Kotlin de formateo si aplica.
+**Verification:** `./gradlew.bat :app:testDebugUnitTest` + capturas y telemetría en dispositivo.
 **Dependencies:** Tasks 11, 12.
-**Files likely touched:** `HudRenderer.kt`, `GameSurfaceView.kt`, `GameBridge.kt`.
+**Files likely touched:** `HudRenderer.kt`, `RadarRenderer.kt`, `GameSurfaceView.kt`, `GameBridge.kt`, `core/src/ffi.rs`.
 **Estimated scope:** M.
 
 ### Task 14: Audio sintetizado y hápticos

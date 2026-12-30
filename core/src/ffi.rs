@@ -14,13 +14,15 @@
 //! - `nativeDashCooldownMs(): Int` (ms restantes de cooldown; 0 = dash listo)
 //! - `nativeState(out: IntArray)` (snapshot de HUD, layout `STATE_LEN`)
 //! - `nativeDrainEvents(out: IntArray): Int` (códigos `EV_*` del último frame)
+//! - `nativeRadar(out: FloatArray): Int` (minimapa: jugador + blips)
 
 use std::sync::Mutex;
 
-use jni::objects::{JClass, JIntArray, JObject};
+use jni::objects::{JClass, JFloatArray, JIntArray, JObject};
 use jni::sys::{jboolean, jfloat, jint, jobject, jstring, JNI_FALSE};
 use jni::JNIEnv;
 
+use crate::entities::EntityKind;
 use crate::raycast::FrameBuffer;
 use crate::state::{GameState, InputFrame};
 
@@ -29,6 +31,17 @@ pub const STATE_LEN: usize = 13;
 
 /// Capacidad máxima de eventos drenados por frame (`nativeDrainEvents`).
 pub const MAX_EVENTS_PER_FRAME: usize = 32;
+
+/// Blips máximos del minimapa (`nativeRadar`).
+pub const RADAR_MAX_BLIPS: usize = 32;
+/// Flotantes del buffer de radar: [px, py, angle, count] + 3 por blip.
+pub const RADAR_FLOATS: usize = 4 + RADAR_MAX_BLIPS * 3;
+
+/// Códigos de tipo de blip del minimapa (coinciden con `RadarRenderer.kt`).
+pub const BLIP_IMP: f32 = 0.0;
+pub const BLIP_EYE: f32 = 1.0;
+pub const BLIP_BARREL: f32 = 2.0;
+pub const BLIP_ORB: f32 = 3.0;
 
 /// Sesión nativa: estado determinista + framebuffer preasignado.
 pub struct Session {
@@ -74,6 +87,46 @@ impl Session {
             *slot = jint::from(ev);
         }
         self.state.events.clear();
+        n
+    }
+
+    /// Rellena el buffer del minimapa: [px, py, angle, count] + (x, y, kind) por blip.
+    /// Primero entidades vivas (Imp/Ojo/Barril) y luego orbes; devuelve el nº de blips.
+    pub fn fill_radar(&self, out: &mut [jfloat]) -> usize {
+        if out.len() < 4 {
+            return 0;
+        }
+        let s = &self.state;
+        out[0] = s.player.x;
+        out[1] = s.player.y;
+        out[2] = s.player.angle;
+        let mut n = 0usize;
+        let capacity = (out.len() - 4) / 3;
+        for e in &s.entities {
+            if !e.alive || n >= capacity {
+                break;
+            }
+            let base = 4 + n * 3;
+            out[base] = e.x;
+            out[base + 1] = e.y;
+            out[base + 2] = match e.kind {
+                EntityKind::Imp => BLIP_IMP,
+                EntityKind::Eye => BLIP_EYE,
+                EntityKind::Barrel => BLIP_BARREL,
+            };
+            n += 1;
+        }
+        for orb in &s.orbs {
+            if n >= capacity {
+                break;
+            }
+            let base = 4 + n * 3;
+            out[base] = orb.x;
+            out[base + 1] = orb.y;
+            out[base + 2] = BLIP_ORB;
+            n += 1;
+        }
+        out[3] = n as jfloat;
         n
     }
 
@@ -266,10 +319,35 @@ pub extern "system" fn Java_com_outrundeath_game_GameBridge_nativeDrainEvents<'l
     count as jint
 }
 
+/// `GameBridge.nativeRadar(out: FloatArray): Int` — minimapa: escribe
+/// [px, py, angle, count] + (x, y, kind) por blip y devuelve `count`.
+/// `out` debe tener capacidad ≥ `RADAR_FLOATS` (100).
+#[no_mangle]
+pub extern "system" fn Java_com_outrundeath_game_GameBridge_nativeRadar<'local>(
+    env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    out: JFloatArray<'local>,
+) -> jint {
+    let mut buf = [0f32; RADAR_FLOATS];
+    let count = {
+        let guard = match SESSION.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        match guard.as_deref() {
+            Some(session) => session.fill_radar(&mut buf),
+            None => 0,
+        }
+    };
+    let _ = env.set_float_array_region(&out, 0, &buf[..4 + count * 3]);
+    count as jint
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::config::{VIEW_H, VIEW_W};
+    use crate::waves::Orb;
 
     #[test]
     fn version_is_not_empty() {
@@ -363,6 +441,51 @@ mod tests {
         assert!(hud[10] > 0, "recoil_ms");
         assert!(hud[11] > 0, "hit_marker_ms");
         assert_eq!(hud[12], 0, "hurt_flash_ms");
+    }
+
+    #[test]
+    fn radar_reports_player_and_blips_in_stable_order() {
+        let mut session = Session::new(7);
+        session.state.pending_imps = 0;
+        session.state.pending_eyes = 0;
+        session.state.pending_barrels = 0;
+        session.state.spawn_entity(EntityKind::Imp, 10.5, 7.5);
+        session.state.spawn_entity(EntityKind::Eye, 11.5, 9.5);
+        session.state.spawn_entity(EntityKind::Barrel, 9.5, 6.5);
+        session.state.orbs.push(Orb { x: 8.5, y: 8.5, heal: 8 });
+
+        let mut buf = [0f32; RADAR_FLOATS];
+        let count = session.fill_radar(&mut buf);
+        assert_eq!(count, 4);
+        assert_eq!(buf[0], 7.5); // player x
+        assert_eq!(buf[1], 7.5); // player y
+        assert_eq!(buf[2], 0.0); // angle
+        assert_eq!(buf[3], 4.0); // count
+        assert_eq!(&buf[4..7], &[10.5, 7.5, BLIP_IMP]);
+        assert_eq!(&buf[7..10], &[11.5, 9.5, BLIP_EYE]);
+        assert_eq!(&buf[10..13], &[9.5, 6.5, BLIP_BARREL]);
+        assert_eq!(&buf[13..16], &[8.5, 8.5, BLIP_ORB]);
+    }
+
+    #[test]
+    fn radar_caps_blips_and_skips_dead_entities() {
+        let mut session = Session::new(7);
+        session.state.pending_imps = 0;
+        session.state.pending_eyes = 0;
+        session.state.pending_barrels = 0;
+        let dead = session.state.spawn_entity(EntityKind::Imp, 9.5, 7.5);
+        session.state.entities[dead].alive = false;
+        for i in 0..(RADAR_MAX_BLIPS + 10) {
+            session.state.orbs.push(Orb {
+                x: 4.0 + (i % 8) as f32 * 0.1,
+                y: 4.0,
+                heal: 8,
+            });
+        }
+        let mut buf = [0f32; RADAR_FLOATS];
+        let count = session.fill_radar(&mut buf);
+        assert_eq!(count, RADAR_MAX_BLIPS);
+        assert_eq!(buf[3], RADAR_MAX_BLIPS as f32);
     }
 
     #[test]

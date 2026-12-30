@@ -72,4 +72,10 @@ object GameBridge {
      * y vacía la cola. Devuelve cuántos eventos escribió. Base de audio/hápticos (Task 14).
      */
     external fun nativeDrainEvents(out: IntArray): Int
+
+    /**
+     * Minimapa: escribe [px, py, angle, count] + (x, y, kind) por blip en `radar`
+     * (capacidad ≥ 100) y devuelve `count`. Kind: 0=Imp, 1=Ojo, 2=Barril, 3=Orbe.
+     */
+    external fun nativeRadar(out: FloatArray): Int
 }
