@@ -240,13 +240,13 @@ Toolchain (Rust, targets, cargo-ndk, NDK)
 **Description:** Generar SFX procedurales (escopetazo, impacto/hitmarker, explosión) con `AudioTrack` (buffer PCM pregenerado en Kotlin o PCM provisto por Rust); `Vibrator`/`VibratorManager` en disparo y daño; sin archivos externos.
 
 **Acceptance criteria:**
-- [ ] Los tres SFX suenan y respetan un volumen razonable; sin latencia audible.
-- [ ] Vibración corta al disparar/recibir daño, respetando ajustes del sistema.
-- [ ] Cero archivos de audio en `res/raw` o `assets/`.
+- [x] Los tres SFX suenan y respetan un volumen razonable; sin latencia audible: 8 SFX procedurales (shot, hit, explosion, hurt, dash, pickup, wave, game over) en PCM16 22050 Hz, normalizados a 0,92 de pico y reproducidos con `AudioTrack` MODE_STATIC precargado (un track por sonido, solapamiento entre tipos). Verificado en Xiaomi: logcat `audio synth listo: 8/8 pistas`, sin fallos de `play()`; escucha manual pendiente de confirmación del humano.
+- [x] Vibración corta al disparar/recibir daño, respetando ajustes del sistema: `Haptics` con `VibratorManager`/`Vibrator` + `VibrationEffect.createOneShot` (amplitud por defecto), `hasVibrator()`, try/catch de `SecurityException`; pulsos: disparo 10 ms, explosión 24 ms, daño 30 ms, dash 12 ms, game over 60 ms. Permiso `VIBRATE` concedido.
+- [x] Cero archivos de audio en `res/raw` o `assets/`: inspección del APK con 0 ficheros mp3/wav/ogg/m4a/aac/flac; todo el PCM se genera en memoria.
 
-**Verification:** Prueba manual en dispositivo; inspección del APK sin audios.
+**Verification:** `./gradlew.bat :app:testDebugUnitTest` (SfxGenTest: 5 tests), logcat en dispositivo, escaneo del APK.
 **Dependencies:** Task 12.
-**Files likely touched:** `AudioSynth.kt`, `GameSurfaceView.kt`, `AndroidManifest.xml` (VIBRATE), `GameBridge.kt`.
+**Files likely touched:** `SfxGen.kt`, `AudioSynth.kt`, `Haptics.kt`, `GameSurfaceView.kt`, `AndroidManifest.xml`.
 **Estimated scope:** M.
 
 ### Task 15: Rendimiento, tamaño y calidad

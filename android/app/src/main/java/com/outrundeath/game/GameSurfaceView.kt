@@ -48,6 +48,8 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     private val inputState = InputState()
     private val frameInput = FrameInput()
+    private val audio = AudioSynth()
+    private val haptics = Haptics(context.applicationContext)
     private val stateArray = IntArray(StateIndex.LEN)
     private val eventBuffer = IntArray(MAX_EVENTS_PER_FRAME)
     private val radarBuffer = FloatArray(RADAR_FLOATS)
@@ -184,6 +186,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                     return
                 }
             Log.i(TAG, "run started seed=${seedForRun(runIndex)}")
+            audio.open()
 
             val frameNs = 1_000_000_000L / TARGET_FPS
             var lastNs = System.nanoTime()
@@ -235,9 +238,10 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 frameBuffer.rewind()
                 bitmap.copyPixelsFromBuffer(frameBuffer)
                 GameBridge.nativeState(stateArray)
-                GameBridge.nativeDrainEvents(eventBuffer)
+                val eventCount = GameBridge.nativeDrainEvents(eventBuffer)
                 GameBridge.nativeRadar(radarBuffer)
                 gameOver = stateArray[StateIndex.GAME_OVER] != 0
+                handleEvents(eventCount)
                 val afterNative = System.nanoTime()
                 val canvas = lockCanvasSafely(holder)
                 if (canvas != null) {
@@ -311,7 +315,39 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         } finally {
             inputState.reset()
             gameOver = false
+            audio.release()
             GameBridge.nativeShutdown()
+        }
+    }
+
+    /** Traduce los eventos `EV_*` de Rust (Task 12) a SFX sintetizados y vibraciones. */
+    private fun handleEvents(count: Int) {
+        for (i in 0 until count) {
+            when (eventBuffer[i]) {
+                EV_SHOT -> {
+                    audio.play(SfxGen.SHOT)
+                    haptics.pulse(10L)
+                }
+                EV_HIT -> audio.play(SfxGen.HIT)
+                EV_EXPLOSION -> {
+                    audio.play(SfxGen.EXPLOSION)
+                    haptics.pulse(24L)
+                }
+                EV_HURT -> {
+                    audio.play(SfxGen.HURT)
+                    haptics.pulse(30L)
+                }
+                EV_DASH -> {
+                    audio.play(SfxGen.DASH)
+                    haptics.pulse(12L)
+                }
+                EV_PICKUP -> audio.play(SfxGen.PICKUP)
+                EV_WAVE -> audio.play(SfxGen.WAVE)
+                EV_GAME_OVER -> {
+                    audio.play(SfxGen.GAME_OVER)
+                    haptics.pulse(60L)
+                }
+            }
         }
     }
 
@@ -551,6 +587,16 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
         /** Debe coincidir con `DASH_COOLDOWN_MS` de `core/src/config.rs`. */
         private const val DASH_COOLDOWN_MS = 900f
+
+        // Códigos de evento: deben coincidir con `EV_*` de `core/src/config.rs`.
+        private const val EV_SHOT = 1
+        private const val EV_HIT = 2
+        private const val EV_EXPLOSION = 3
+        private const val EV_HURT = 4
+        private const val EV_DASH = 5
+        private const val EV_PICKUP = 6
+        private const val EV_GAME_OVER = 7
+        private const val EV_WAVE = 8
 
         private const val JOY_RADIUS_FRACTION = 0.14f
         private const val DASH_RADIUS_FRACTION = 0.11f
