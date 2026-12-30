@@ -12,16 +12,19 @@
 //! - `nativeRender()`
 //! - `nativeFrameBuffer(): ByteBuffer` (directo, 320*180*4 bytes RGBA)
 //! - `nativeDashCooldownMs(): Int` (ms restantes de cooldown; 0 = dash listo)
+//! - `nativeState(out: IntArray)` (snapshot de HUD, layout `STATE_LEN`)
 
 use std::sync::Mutex;
 
-use jni::objects::{JClass, JObject};
+use jni::objects::{JClass, JIntArray, JObject};
 use jni::sys::{jboolean, jfloat, jint, jobject, jstring, JNI_FALSE};
 use jni::JNIEnv;
 
-use crate::entities::EntityKind;
 use crate::raycast::FrameBuffer;
 use crate::state::{GameState, InputFrame};
+
+/// Número de enteros del snapshot de HUD (`nativeState`).
+pub const STATE_LEN: usize = 9;
 
 /// Sesión nativa: estado determinista + framebuffer preasignado.
 pub struct Session {
@@ -31,17 +34,28 @@ pub struct Session {
 
 impl Session {
     pub fn new(seed: u32) -> Self {
-        let mut state = GameState::new(seed);
-        // Demo temporal (Task 10): una entidad de cada tipo frente al spawn para
-        // verificar sprites en dispositivo. Task 11 lo reemplaza por el spawner
-        // de oleadas.
-        state.spawn_entity(EntityKind::Imp, 10.5, 7.2);
-        state.spawn_entity(EntityKind::Eye, 11.5, 9.2);
-        state.spawn_entity(EntityKind::Barrel, 9.5, 6.8);
         Self {
-            state,
+            state: GameState::new(seed),
             fb: FrameBuffer::new(),
         }
+    }
+
+    /// Snapshot de HUD en un array fijo (sin alocaciones en el camino caliente).
+    /// Layout: [wave, combo, combo_timer_ms, score, hp, dash_cooldown_ms,
+    /// game_over(0/1), kills, enemies_alive].
+    pub fn hud_state(&self) -> [jint; STATE_LEN] {
+        let s = &self.state;
+        [
+            s.wave as jint,
+            s.combo as jint,
+            s.combo_timer_ms as jint,
+            s.score.min(jint::MAX as u32) as jint,
+            s.player.hp,
+            s.player.dash_cooldown_ms as jint,
+            jint::from(s.game_over),
+            s.kills as jint,
+            s.enemies_alive() as jint,
+        ]
     }
 
     pub fn update(&mut self, input: InputFrame, dt_ms: u32) {
@@ -185,6 +199,28 @@ pub extern "system" fn Java_com_outrundeath_game_GameBridge_nativeDashCooldownMs
     with_session(|s| s.state.player.dash_cooldown_ms as jint).unwrap_or(0)
 }
 
+/// `GameBridge.nativeState(out: IntArray)` — escribe el snapshot de HUD.
+/// Layout: [0]=wave, [1]=combo, [2]=combo_timer_ms, [3]=score, [4]=hp,
+/// [5]=dash_cooldown_ms, [6]=game_over (0/1), [7]=kills, [8]=enemies_alive.
+#[no_mangle]
+pub extern "system" fn Java_com_outrundeath_game_GameBridge_nativeState<'local>(
+    env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    out: JIntArray<'local>,
+) {
+    let values = {
+        let guard = match SESSION.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        match guard.as_deref() {
+            Some(session) => session.hud_state(),
+            None => [0; STATE_LEN],
+        }
+    };
+    let _ = env.set_int_array_region(&out, 0, &values);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,6 +250,37 @@ mod tests {
         assert_eq!(session.frame_ptr(), ptr_before);
         let first_pixel = &session.fb.pixels[0..4];
         assert_eq!(first_pixel, &[0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn hud_state_reflects_session() {
+        let mut session = Session::new(7);
+        let hud = session.hud_state();
+        assert_eq!(hud[0], 1); // wave
+        assert_eq!(hud[1], 0); // combo
+        assert_eq!(hud[2], 0); // combo timer
+        assert_eq!(hud[3], 0); // score
+        assert_eq!(hud[4], 100); // hp
+        assert_eq!(hud[5], 0); // dash cooldown
+        assert_eq!(hud[6], 0); // game over
+        assert_eq!(hud[7], 0); // kills
+        assert_eq!(hud[8], 0); // enemies alive
+
+        // Dash activa cooldown y el HUD lo refleja.
+        session.update(
+            InputFrame {
+                dash: true,
+                ..InputFrame::default()
+            },
+            16,
+        );
+        assert!(session.hud_state()[5] > 0);
+
+        // Muerte → game_over en el snapshot.
+        session.state.player.hp = 0;
+        session.update(InputFrame::default(), 16);
+        assert_eq!(session.hud_state()[6], 1);
+        assert_eq!(session.hud_state()[4], 0);
     }
 
     #[test]

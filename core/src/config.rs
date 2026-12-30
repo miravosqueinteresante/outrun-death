@@ -68,3 +68,28 @@ pub const HIT_FLASH_MS: u32 = 90;
 /// Escopeta (hitscan): alcance máximo y daño por disparo (para Task 12).
 pub const SHOTGUN_RANGE: f32 = 24.0;
 pub const SHOTGUN_DAMAGE: i32 = 12;
+
+// --- Oleadas, combo, score y orbes ----------------------------------------------
+
+/// Intervalo entre spawns dentro de una oleada.
+pub const SPAWN_INTERVAL_MS: u32 = 650;
+/// Pausa inicial de la oleada antes del primer spawn.
+pub const WAVE_FIRST_SPAWN_DELAY_MS: u32 = 600;
+/// Intermisión al despejar una oleada antes de la siguiente.
+pub const WAVE_INTERMISSION_MS: u32 = 1500;
+/// Distancia mínima al jugador para elegir celda de spawn.
+pub const MIN_SPAWN_DISTANCE: f32 = 3.5;
+/// Intentos de rejection sampling para encontrar celda libre.
+pub const SPAWN_ATTEMPTS: u32 = 64;
+
+/// Curación de cada orbe de energía.
+pub const ORB_HEAL: i32 = 8;
+/// Radio visual del orbe (celdas).
+pub const ORB_WORLD_SIZE: f32 = 0.30;
+/// Distancia de recogida centro-a-centro.
+pub const ORB_PICKUP_RADIUS: f32 = 0.55;
+
+/// Puntos base por tipo de baja (se multiplican por el combo actual).
+pub const SCORE_IMP: u32 = 100;
+pub const SCORE_EYE: u32 = 150;
+pub const SCORE_BARREL: u32 = 75;

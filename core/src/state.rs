@@ -6,6 +6,7 @@ use crate::config::{
 };
 use crate::entities::{Entity, Projectile};
 use crate::map::{move_with_slide, Map};
+use crate::waves::Orb;
 
 /// Entrada normalizada que llega desde la capa Android.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -44,10 +45,21 @@ pub struct GameState {
     pub player: Player,
     pub entities: Vec<Entity>,
     pub projectiles: Vec<Projectile>,
+    pub orbs: Vec<Orb>,
     pub wave: u32,
+    /// Bajas encadenadas en la ventana de combo (multiplicador = combo, mín 1).
     pub combo: u32,
     pub combo_timer_ms: u32,
     pub score: u32,
+    pub kills: u32,
+    /// Enemigos de la oleada pendientes de aparecer.
+    pub pending_imps: u32,
+    pub pending_eyes: u32,
+    pub pending_barrels: u32,
+    pub spawn_timer_ms: u32,
+    pub wave_intermission_ms: u32,
+    /// `true` cuando el jugador llegó a 0 HP; la simulación queda congelada.
+    pub game_over: bool,
     pub rng: u32,
 }
 
@@ -55,7 +67,7 @@ impl GameState {
     pub fn new(seed: u32) -> Self {
         let map = Map::arena();
         let (x, y) = map.spawn();
-        Self {
+        let mut state = Self {
             tick: 0,
             map,
             player: Player {
@@ -70,18 +82,28 @@ impl GameState {
             },
             entities: Vec::new(),
             projectiles: Vec::new(),
+            orbs: Vec::new(),
             wave: 1,
             combo: 0,
             combo_timer_ms: 0,
             score: 0,
+            kills: 0,
+            pending_imps: 0,
+            pending_eyes: 0,
+            pending_barrels: 0,
+            spawn_timer_ms: 0,
+            wave_intermission_ms: 0,
+            game_over: false,
             rng: if seed == 0 { 0x9E37_79B9 } else { seed },
-        }
+        };
+        state.setup_wave();
+        state
     }
 
     /// Avanza la simulación exactamente `dt_ms` milisegundos.
     pub fn update(&mut self, input: InputFrame, dt_ms: u32) {
         self.tick += 1;
-        if dt_ms == 0 {
+        if self.game_over || dt_ms == 0 {
             return;
         }
         let dt = dt_ms as f32 / 1000.0;
@@ -130,10 +152,16 @@ impl GameState {
             self.move_player(world_x * dist, world_y * dist);
         }
 
-        // Entidades, proyectiles y limpieza de muertos.
+        // Oleadas, entidades, proyectiles, orbes, combo y limpieza de muertos.
+        self.update_waves(dt_ms);
         self.update_entities(dt_ms, dt);
         self.update_projectiles(dt_ms, dt);
+        self.update_orbs();
+        self.update_combo(dt_ms);
         self.cleanup_dead();
+        if self.player.hp <= 0 {
+            self.game_over = true;
+        }
     }
 
     /// Movimiento con colisión círculo-vs-celda, separado por eje para permitir deslizamiento.

@@ -191,9 +191,10 @@ Toolchain (Rust, targets, cargo-ndk, NDK)
 **Description:** Oleadas infinitas con dificultad creciente; combo/streak ("Sangre = Combo") que sube con bajas y resetea a los 3000 ms; cada baja suelta orbe que cura; score; pantalla/estado de muerte y reinicio instantáneo (< 300 ms).
 
 **Acceptance criteria:**
-- [ ] Oleadas escalan y son deterministas por semilla.
-- [ ] Combo x2/x3/x4, barra de tiempo y reset a 3 s; orbes curan; score coherente.
-- [ ] Muerte → reinicio en < 300 ms sin leaks.
+- [x] Oleadas escalan y son deterministas por semilla: `wave_plan(w)` = `1+ceil(w/2)` Imp + `1+floor(w/2)` Ojo + `1+floor(w/3)` Barril (w1=4, w2=5, w3=7...), spawn por rejection sampling con PRNG (celda piso, ≥3,5 celdas del jugador), intervalo 650 ms e intermisión 1500 ms; tests de determinismo y validez.
+- [x] Combo x2/x3/x4 (combo = bajas encadenadas), barra de tiempo de 3000 ms, reset a 3 s; orbes verdes (8 HP, radio de recogida 0,55) curan sin superar 100; score = base (Imp 100, Ojo 150, Barril 75) × combo; overlay GAME OVER con resumen y `TAP TO RESTART`.
+- [x] Muerte → reinicio en el siguiente frame (~16 ms, < 300 ms) recreando la sesión en el hilo de render; verificado en Xiaomi (`run restarted seed=62102`, HUD de vuelta, 60 fps antes/después).
+- [x] HUD mínimo con Canvas (WAVE, COMBO xN + barra, SCORE, HP, DASH) con textos cacheados (sin alocaciones por frame); snapshot `nativeState(IntArray)` de 9 enteros.
 
 **Verification:** `cargo test` (tests `waves`, `combo`, `restart`) + manual.
 **Dependencies:** Task 10.

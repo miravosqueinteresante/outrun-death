@@ -4,7 +4,7 @@
 //! `cast_ray` devuelve distancia perpendicular a la cámara (sin efecto ojo de pez).
 //! Las entidades se dibujan como billboards 2D procedurales con z-buffer por columna.
 
-use crate::config::{FOV, VIEW_H, VIEW_W};
+use crate::config::{FOV, ORB_WORLD_SIZE, VIEW_H, VIEW_W};
 use crate::entities::EntityKind;
 use crate::map::Map;
 use crate::state::GameState;
@@ -148,6 +148,8 @@ fn entity_pattern(kind: EntityKind) -> [&'static str; SPRITE_N] {
 }
 
 const PROJECTILE_PATTERN: [&str; 4] = [".WW.", "WYYW", "WYYW", ".WW."];
+/// Orbe de energía: verde con núcleo blanco.
+const ORB_PATTERN: [&str; 4] = [".GG.", "GWWG", "GWWG", ".GG."];
 
 /// Color RGB de un carácter de sprite; `None` = píxel transparente.
 #[inline]
@@ -158,6 +160,7 @@ fn sprite_color(ch: u8) -> Option<[f32; 3]> {
         b'Y' => Some([255.0, 213.0, 79.0]),
         b'P' => Some([24.0, 16.0, 16.0]),
         b'O' => Some([255.0, 109.0, 0.0]),
+        b'G' => Some([80.0, 255.0, 120.0]),
         b'W' => Some([255.0, 255.0, 255.0]),
         _ => None,
     }
@@ -293,6 +296,25 @@ impl FrameBuffer {
                 &PROJECTILE_PATTERN,
                 4,
                 PROJECTILE_WORLD_SIZE,
+                false,
+                true,
+            );
+        }
+        for orb in &state.orbs {
+            self.draw_sprite(
+                player.x,
+                player.y,
+                dir_x,
+                dir_y,
+                plane_x,
+                plane_y,
+                inv_det,
+                focal,
+                orb.x,
+                orb.y,
+                &ORB_PATTERN,
+                4,
+                ORB_WORLD_SIZE,
                 false,
                 true,
             );
@@ -644,6 +666,32 @@ mod tests {
         let a = normal.pixel(130, 100);
         let b = flashed.pixel(130, 100);
         assert!(b[0] > a[0] && b[1] > a[1] && b[2] > a[2], "normal={a:?} flash={b:?}");
+    }
+
+    #[test]
+    fn orb_is_visible_and_green() {
+        let mut state = GameState::new(1);
+        let mut baseline = FrameBuffer::new();
+        baseline.render(&state);
+
+        state.orbs.push(crate::waves::Orb {
+            x: 9.5,
+            y: 7.5,
+            heal: 8,
+        });
+        let mut fb = FrameBuffer::new();
+        fb.render(&state);
+        assert_ne!(fb.pixels, baseline.pixels);
+        let mut found_green = false;
+        for y in 70..110 {
+            for x in 150..170 {
+                let p = fb.pixel(x, y);
+                if p[1] > 150 && u16::from(p[1]) > u16::from(p[0]) + 40 {
+                    found_green = true;
+                }
+            }
+        }
+        assert!(found_green, "no se encontró el orbe verde");
     }
 
     #[test]

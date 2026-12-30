@@ -3,6 +3,23 @@ package com.outrundeath.game
 import java.nio.ByteBuffer
 
 /**
+ * Layout del snapshot de estado que escribe `GameBridge.nativeState(out)`.
+ * Debe coincidir con `Session::hud_state` en `core/src/ffi.rs`.
+ */
+object StateIndex {
+    const val LEN = 9
+    const val WAVE = 0
+    const val COMBO = 1
+    const val COMBO_TIMER_MS = 2
+    const val SCORE = 3
+    const val HP = 4
+    const val DASH_COOLDOWN_MS = 5
+    const val GAME_OVER = 6
+    const val KILLS = 7
+    const val ENEMIES_ALIVE = 8
+}
+
+/**
  * Puente JNI hacia el núcleo Rust (`liboutrun_core.so`).
  *
  * Mantener la superficie mínima: primitivos, buffers y estado simple.
@@ -42,4 +59,7 @@ object GameBridge {
 
     /** Milisegundos restantes de cooldown del dash (0 = listo). */
     external fun nativeDashCooldownMs(): Int
+
+    /** Escribe el snapshot de HUD en `out` según [StateIndex]. Sin alocaciones. */
+    external fun nativeState(out: IntArray)
 }

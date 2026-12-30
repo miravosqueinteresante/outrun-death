@@ -30,6 +30,9 @@ import kotlin.math.roundToInt
  * - Mitad izquierda: joystick flotante (movimiento + strafe).
  * - Mitad derecha: swipe horizontal para girar (radianes directos).
  * - Botón inferior derecho `DASH` con cooldown visible.
+ *
+ * Con `game_over`, cualquier toque reinicia la partida en el siguiente frame
+ * (el reinicio se ejecuta en el hilo de render, dueño del `ByteBuffer` nativo).
  */
 class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
 
@@ -45,6 +48,8 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     private val inputState = InputState()
     private val frameInput = FrameInput()
+    private val stateArray = IntArray(StateIndex.LEN)
+    private val hud = HudRenderer()
 
     private val joyBasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -89,6 +94,16 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     private var running = false
     private var renderThread: Thread? = null
 
+    /** Escrito por el hilo de render, leído por el hilo de UI para el reinicio. */
+    @Volatile
+    private var gameOver = false
+
+    @Volatile
+    private var restartRequested = false
+
+    /** Semilla distinta por run (el núcleo sigue siendo determinista por semilla). */
+    private var runIndex = 0
+
     // Punteros táctiles activos: escritos en el hilo de UI, leídos en el hilo de render
     // para dibujar el joystick.
     @Volatile
@@ -122,6 +137,8 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     override fun surfaceCreated(holder: SurfaceHolder) {
         Log.i(TAG, "surfaceCreated; core v${coreVersion()}")
         releaseAllPointers()
+        gameOver = false
+        restartRequested = false
         running = true
         renderThread = Thread({ renderLoop(holder) }, "OutrunRender").also { it.start() }
     }
@@ -145,17 +162,20 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         runCatching { GameBridge.nativeVersion() }
             .getOrElse { "unavailable (${it.javaClass.simpleName})" }
 
+    private fun seedForRun(index: Int): Int = SEED + index * 7919
+
     // ------------------------------------------------------------- render loop
 
     private fun renderLoop(holder: SurfaceHolder) {
         try {
-            GameBridge.nativeInit(SEED)
+            GameBridge.nativeInit(seedForRun(runIndex))
             GameBridge.nativeRender()
-            val frameBuffer: ByteBuffer = GameBridge.nativeFrameBuffer()
+            var frameBuffer: ByteBuffer = GameBridge.nativeFrameBuffer()
                 ?: run {
                     Log.e(TAG, "nativeFrameBuffer() devolvió null")
                     return
                 }
+            Log.i(TAG, "run started seed=${seedForRun(runIndex)}")
 
             val frameNs = 1_000_000_000L / TARGET_FPS
             var lastNs = System.nanoTime()
@@ -163,12 +183,29 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             var fpsStartNs = lastNs
             var fpsFrames = 0
             var sumFrameMs = 0.0
-            var sumNativeMs = 0.0
+            var sumRustMs = 0.0
             var sumCopyMs = 0.0
             var sumDrawMs = 0.0
             var worstFrameMs = 0f
 
             while (running) {
+                if (restartRequested) {
+                    restartRequested = false
+                    runIndex++
+                    val seed = seedForRun(runIndex)
+                    GameBridge.nativeInit(seed)
+                    GameBridge.nativeRender()
+                    val restartedBuffer = GameBridge.nativeFrameBuffer()
+                    if (restartedBuffer == null) {
+                        Log.e(TAG, "nativeFrameBuffer() devolvió null tras reinicio")
+                        break
+                    }
+                    frameBuffer = restartedBuffer
+                    inputState.reset()
+                    gameOver = false
+                    Log.i(TAG, "run restarted seed=$seed")
+                }
+
                 val now = System.nanoTime()
                 val dtMs = ((now - lastNs) / 1_000_000L).toInt().coerceIn(1, MAX_DT_MS)
                 lastNs = now
@@ -186,12 +223,13 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 val afterRust = System.nanoTime()
                 frameBuffer.rewind()
                 bitmap.copyPixelsFromBuffer(frameBuffer)
-                val dashCooldownMs = GameBridge.nativeDashCooldownMs()
+                GameBridge.nativeState(stateArray)
+                gameOver = stateArray[StateIndex.GAME_OVER] != 0
                 val afterNative = System.nanoTime()
                 val canvas = lockCanvasSafely(holder)
                 if (canvas != null) {
                     try {
-                        drawFrame(canvas, dashCooldownMs)
+                        drawFrame(canvas, stateArray)
                     } finally {
                         holder.unlockCanvasAndPost(canvas)
                     }
@@ -200,7 +238,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 val frameMs = (t1 - t0) / 1_000_000f
                 fpsFrames++
                 sumFrameMs += frameMs
-                sumNativeMs += (afterRust - t0) / 1_000_000f
+                sumRustMs += (afterRust - t0) / 1_000_000f
                 sumCopyMs += (afterNative - afterRust) / 1_000_000f
                 sumDrawMs += (t1 - afterNative) / 1_000_000f
                 if (frameMs > worstFrameMs) worstFrameMs = frameMs
@@ -214,7 +252,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                             "fps=%.1f avg=%.2fms (rust=%.2fms copy=%.2fms draw=%.2fms) worst=%.2fms",
                             fpsFrames / seconds,
                             sumFrameMs / fpsFrames,
-                            sumNativeMs / fpsFrames,
+                            sumRustMs / fpsFrames,
                             sumCopyMs / fpsFrames,
                             sumDrawMs / fpsFrames,
                             worstFrameMs,
@@ -223,7 +261,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                     fpsFrames = 0
                     fpsStartNs = t1
                     sumFrameMs = 0.0
-                    sumNativeMs = 0.0
+                    sumRustMs = 0.0
                     sumCopyMs = 0.0
                     sumDrawMs = 0.0
                     worstFrameMs = 0f
@@ -243,6 +281,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             Log.e(TAG, "render loop falló", t)
         } finally {
             inputState.reset()
+            gameOver = false
             GameBridge.nativeShutdown()
         }
     }
@@ -258,24 +297,32 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     // ------------------------------------------------------------------ dibujo
 
-    private fun drawFrame(canvas: Canvas, dashCooldownMs: Int) {
+    private fun drawFrame(canvas: Canvas, state: IntArray) {
         val cw = canvas.width
         val ch = canvas.height
         canvas.drawColor(Color.BLACK)
-        // Aspect-fit 16:9 con píxeles nítidos (sin filtrado).
-        val scale = min(cw / VIEW_W.toFloat(), ch / VIEW_H.toFloat())
-        val dw = VIEW_W * scale
-        val dh = VIEW_H * scale
-        val left = (cw - dw) * 0.5f
-        val top = (ch - dh) * 0.5f
-        dstRect.set(
-            left.roundToInt(),
-            top.roundToInt(),
-            (left + dw).roundToInt(),
-            (top + dh).roundToInt(),
-        )
-        canvas.drawBitmap(bitmap, null, dstRect, blitPaint)
-        drawTouchControls(canvas, cw.toFloat(), ch.toFloat(), dashCooldownMs)
+        if (state[StateIndex.GAME_OVER] == 0) {
+            // Aspect-fit 16:9 con píxeles nítidos (sin filtrado).
+            val scale = min(cw / VIEW_W.toFloat(), ch / VIEW_H.toFloat())
+            val dw = VIEW_W * scale
+            val dh = VIEW_H * scale
+            val left = (cw - dw) * 0.5f
+            val top = (ch - dh) * 0.5f
+            dstRect.set(
+                left.roundToInt(),
+                top.roundToInt(),
+                (left + dw).roundToInt(),
+                (top + dh).roundToInt(),
+            )
+            canvas.drawBitmap(bitmap, null, dstRect, blitPaint)
+            drawTouchControls(
+                canvas,
+                cw.toFloat(),
+                ch.toFloat(),
+                state[StateIndex.DASH_COOLDOWN_MS],
+            )
+        }
+        hud.draw(canvas, state)
     }
 
     private fun drawTouchControls(canvas: Canvas, cw: Float, ch: Float, dashCooldownMs: Int) {
@@ -302,8 +349,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         canvas.drawCircle(cx, cy, radius, dashRingPaint)
 
         if (onCooldown) {
-            val readyFraction =
-                1f - (dashCooldownMs / DASH_COOLDOWN_MS).coerceIn(0f, 1f)
+            val readyFraction = 1f - (dashCooldownMs / DASH_COOLDOWN_MS).coerceIn(0f, 1f)
             val inset = radius * 0.10f
             dashArcRect.set(
                 cx - radius + inset,
@@ -324,6 +370,14 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     // ---------------------------------------------------------------- controles
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (gameOver) {
+            // Con la partida terminada, cualquier toque reinicia (en el hilo de render).
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                restartRequested = true
+                performClick()
+            }
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val index = event.actionIndex

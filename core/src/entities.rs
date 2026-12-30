@@ -229,18 +229,26 @@ impl GameState {
 
     /// Aplica daño sin procesar explosiones. Devuelve `true` si murió un barril.
     fn apply_damage(&mut self, index: usize, damage: i32) -> bool {
-        let Some(e) = self.entities.get_mut(index) else {
-            return false;
+        let killed = {
+            let Some(e) = self.entities.get_mut(index) else {
+                return false;
+            };
+            if !e.alive {
+                return false;
+            }
+            e.hp -= damage;
+            e.hit_flash_ms = HIT_FLASH_MS;
+            if e.hp <= 0 {
+                e.hp = 0;
+                e.alive = false;
+                Some((e.kind, e.x, e.y))
+            } else {
+                None
+            }
         };
-        if !e.alive {
-            return false;
-        }
-        e.hp -= damage;
-        e.hit_flash_ms = HIT_FLASH_MS;
-        if e.hp <= 0 {
-            e.hp = 0;
-            e.alive = false;
-            return e.kind == EntityKind::Barrel;
+        if let Some((kind, x, y)) = killed {
+            self.on_entity_killed(kind, x, y);
+            return kind == EntityKind::Barrel;
         }
         false
     }
@@ -319,11 +327,20 @@ mod tests {
         (a - b).abs() <= tol
     }
 
+    /// Estado limpio sin oleadas: los tests controlan exactamente qué entidades hay.
+    fn state_without_waves() -> GameState {
+        let mut s = GameState::new(1);
+        s.pending_imps = 0;
+        s.pending_eyes = 0;
+        s.pending_barrels = 0;
+        s
+    }
+
     // ---------------------------------------------------------------- Imp
 
     #[test]
     fn imp_chases_player_and_attacks_on_contact() {
-        let mut s = GameState::new(1);
+        let mut s = state_without_waves();
         s.spawn_entity(EntityKind::Imp, 10.5, 7.5);
         // 30 ticks de 16 ms = 0.48 s → avanza 2.3 * 0.48 = 1.104 celdas.
         for _ in 0..30 {
@@ -346,7 +363,7 @@ mod tests {
 
     #[test]
     fn imp_respects_attack_cooldown() {
-        let mut s = GameState::new(1);
+        let mut s = state_without_waves();
         s.spawn_entity(EntityKind::Imp, 7.5 + 0.55, 7.5);
         s.update(InputFrame::default(), 16);
         assert_eq!(s.player.hp, MAX_HP - IMP_DAMAGE);
@@ -364,7 +381,7 @@ mod tests {
 
     #[test]
     fn imp_does_not_cross_walls() {
-        let mut s = GameState::new(1);
+        let mut s = state_without_waves();
         // Jugador al oeste de la columna de cobertura (3,3)-(4,4); Imp al este.
         s.player.x = 2.5;
         s.player.y = 3.5;
@@ -384,7 +401,7 @@ mod tests {
 
     #[test]
     fn eye_fires_slow_projectile_that_damages_player() {
-        let mut s = GameState::new(1);
+        let mut s = state_without_waves();
         s.spawn_entity(EntityKind::Eye, 10.5, 7.5);
         s.entities[0].fire_cooldown_ms = 0;
         s.update(InputFrame::default(), 16);
@@ -404,7 +421,7 @@ mod tests {
 
     #[test]
     fn eye_does_not_fire_without_line_of_sight() {
-        let mut s = GameState::new(1);
+        let mut s = state_without_waves();
         s.player.x = 2.5;
         s.player.y = 3.5;
         s.spawn_entity(EntityKind::Eye, 5.5, 3.5);
@@ -416,7 +433,7 @@ mod tests {
 
     #[test]
     fn projectile_despawns_on_wall_without_hitting_player() {
-        let mut s = GameState::new(1);
+        let mut s = state_without_waves();
         s.spawn_entity(EntityKind::Eye, 10.5, 7.5);
         s.entities[0].fire_cooldown_ms = 0;
         s.update(InputFrame::default(), 16);
@@ -436,7 +453,7 @@ mod tests {
 
     #[test]
     fn barrel_explodes_on_hit_and_damages_in_area() {
-        let mut s = GameState::new(1);
+        let mut s = state_without_waves();
         // Jugador en (7.5, 7.5) mirando al este.
         let barrel = s.spawn_entity(EntityKind::Barrel, 9.0, 7.5); // dist 1.5 al jugador
         let imp = s.spawn_entity(EntityKind::Imp, 10.5, 7.5); // dist 1.5 al barril
@@ -462,7 +479,7 @@ mod tests {
 
     #[test]
     fn barrel_explosion_chains_to_other_barrels() {
-        let mut s = GameState::new(1);
+        let mut s = state_without_waves();
         let b1 = s.spawn_entity(EntityKind::Barrel, 9.0, 7.5); // objetivo
         let b2 = s.spawn_entity(EntityKind::Barrel, 10.5, 7.5); // a 1.5 de b1
         let b3 = s.spawn_entity(EntityKind::Barrel, 12.0, 7.5); // a 3.0 de b1, 1.5 de b2
@@ -477,7 +494,7 @@ mod tests {
 
     #[test]
     fn barrel_outside_radius_does_no_damage() {
-        let mut s = GameState::new(1);
+        let mut s = state_without_waves();
         // Barril a 3.0 celdas del jugador: fuera del radio 2.5.
         s.spawn_entity(EntityKind::Barrel, 10.5, 7.5);
         s.entities[0].hp = 1;
@@ -490,7 +507,7 @@ mod tests {
 
     #[test]
     fn hitscan_hits_only_enemy_on_aim_line() {
-        let mut s = GameState::new(1);
+        let mut s = state_without_waves();
         let imp = s.spawn_entity(EntityKind::Imp, 10.5, 9.5); // fuera de la mirada (este)
         assert_eq!(s.hitscan(SHOTGUN_RANGE, SHOTGUN_DAMAGE), None);
         assert_eq!(s.entities[imp].hp, IMP_HP);
@@ -504,7 +521,7 @@ mod tests {
 
     #[test]
     fn hitscan_is_blocked_by_walls() {
-        let mut s = GameState::new(1);
+        let mut s = state_without_waves();
         s.player.x = 2.5;
         s.player.y = 3.5;
         s.player.angle = 0.0;
@@ -515,7 +532,7 @@ mod tests {
 
     #[test]
     fn hitscan_picks_nearest_entity() {
-        let mut s = GameState::new(1);
+        let mut s = state_without_waves();
         let near = s.spawn_entity(EntityKind::Imp, 9.5, 7.5);
         let far = s.spawn_entity(EntityKind::Imp, 12.5, 7.5);
         assert_eq!(s.hitscan(SHOTGUN_RANGE, SHOTGUN_DAMAGE), Some(near));
@@ -525,7 +542,7 @@ mod tests {
 
     #[test]
     fn killed_entities_are_cleaned_up_after_update() {
-        let mut s = GameState::new(1);
+        let mut s = state_without_waves();
         s.spawn_entity(EntityKind::Imp, 10.5, 7.5);
         for _ in 0..3 {
             s.hitscan(SHOTGUN_RANGE, SHOTGUN_DAMAGE); // 12 * 3 = 36 > 30
@@ -540,7 +557,7 @@ mod tests {
     #[test]
     fn simulation_with_entities_is_deterministic() {
         fn build() -> GameState {
-            let mut s = GameState::new(77);
+            let mut s = state_without_waves();
             s.spawn_entity(EntityKind::Imp, 10.5, 7.5);
             s.spawn_entity(EntityKind::Eye, 11.5, 9.0);
             s.spawn_entity(EntityKind::Barrel, 9.5, 6.5);

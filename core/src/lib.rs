@@ -9,6 +9,7 @@ pub mod ffi;
 pub mod map;
 pub mod raycast;
 pub mod state;
+pub mod waves;
 
 /// Versión del crate, expuesta a la capa Android para diagnóstico.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
