@@ -253,18 +253,18 @@ Toolchain (Rust, targets, cargo-ndk, NDK)
 **Description:** Medir frame time/FPS y tamaño de APK release; optimizar (perfil release Rust: LTO/strip/opt-level, sin allocs por frame, bitmap reutilizado); `cargo clippy`, `lintDebug`, tests; verificar APK < 5 MB y frame ≤ 16,6 ms.
 
 **Acceptance criteria:**
-- [ ] APK release < 5 MB (`arm64-v8a`).
-- [ ] 60 FPS estables en dispositivo/emulador; métricas registradas en README/docs.
-- [ ] Tests y lints pasan; sin warnings relevantes.
+- [x] APK release < 5 MB (`arm64-v8a` + `armeabi-v7a`): **615,6 KB sin firmar** (0,59 MB) con R8 + `shrinkResources`; 624,3 KB firmado con clave debug para prueba local.
+- [x] 60 FPS estables en dispositivo/emulador; métricas registradas en README/docs: 60,0–60,2 fps, avg 4,2–7,7 ms (Rust 2,2–4,8 ms), worst 7–10 ms (Xiaomi 2312CRNCCL, release); `lockHardwareCanvas()` + radar/escopeta pre-renderizados + audio/hápticos en hilo aparte. Tabla completa en `docs/metrics.md` y README.
+- [x] Tests y lints pasan; sin warnings relevantes: 69 tests Rust + 22 Kotlin; `cargo clippy -D warnings` limpio; `lintDebug` 0 warnings (4 deliberados suprimidos con justificación: targetSdk 36, landscape fijo, ABIs ARM, `mipmap-anydpi-v26`).
 
-**Verification:** `./gradlew.bat :app:assembleRelease` (tamaño), pruebas manuales, `cargo test`, `cargo clippy`, `lintDebug`.
+**Verification:** `./gradlew.bat :app:assembleRelease`, `:app:testDebugUnitTest`, `:app:lintDebug`, `cargo test`, `cargo clippy`, telemetría/capturas en dispositivo.
 **Dependencies:** Tasks 13, 14.
-**Files likely touched:** `core/Cargo.toml`, `android/app/build.gradle.kts`, `proguard-rules.pro`, docs de métricas.
+**Files likely touched:** `android/app/build.gradle.kts`, `proguard-rules.pro`, recursos, `README.md`, `docs/metrics.md`.
 **Estimated scope:** M.
 
 ### Checkpoint: MVP jugable
-- [ ] Todos los criterios de éxito del MVP (spec) cumplidos salvo distribución.
-- [ ] Revisión con el humano.
+- [x] Todos los criterios de éxito del MVP (spec) cumplidos salvo distribución: juego completo (oleadas, 3 entidades, combo, orbes, auto-fire, dash, HUD+radar, audio sintetizado, hápticos, game over/reinicio), APK release 0,59 MB y 60 fps medidos; sin archivos de audio ni permiso de red.
+- [ ] Revisión con el humano (verificación auditiva/háptica manual y aprobación para publicar).
 
 ---
 
