@@ -163,9 +163,9 @@ Toolchain (Rust, targets, cargo-ndk, NDK)
 **Description:** Mitad izquierda: joystick flotante (movimiento + strafe). Mitad derecha: swipe horizontal para girar. Botón circular inferior derecho `DASH` con cooldown visible. Enviar `InputFrame` a Rust; tests unitarios del mapeo táctil.
 
 **Acceptance criteria:**
-- [ ] Joystick mueve/straféa; swipe gira la cámara; botón DASH ejecuta dash y respeta cooldown.
-- [ ] Multi-touch (mover y girar a la vez) funciona.
-- [ ] El input se pasa normalizado a Rust sin asignaciones por frame.
+- [x] Joystick mueve/straféa; swipe gira la cámara; botón DASH ejecuta dash y respeta cooldown (verificado en Xiaomi con `adb shell input swipe`/`motionevent`: giro, knob y transición cooldown→listo).
+- [x] Multi-touch (mover y girar a la vez) funciona (punteros independientes por id: joystick izquierdo, giro derecho, DASH).
+- [x] El input se pasa normalizado a Rust sin asignaciones por frame (`FrameInput` reutilizable + `InputState` sincronizado; `turn` = radianes por frame, limitado a 0,5 rad en Rust).
 
 **Verification:** Tests Kotlin de mapeo + prueba manual; `cargo test` sigue verde.
 **Dependencies:** Task 8.

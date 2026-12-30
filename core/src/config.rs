@@ -16,8 +16,8 @@ pub const PLAYER_RADIUS: f32 = 0.25;
 /// Velocidad de movimiento (celdas/segundo).
 pub const MOVE_SPEED: f32 = 3.2;
 
-/// Velocidad de giro (radianes/segundo).
-pub const TURN_SPEED: f32 = 2.6;
+/// Giro máximo por frame (radianes): ~28° a 60 fps, salvaguarda ante saltos de input.
+pub const MAX_TURN_PER_FRAME: f32 = 0.5;
 
 /// Dash: multiplicador de velocidad, duración y cooldown.
 pub const DASH_SPEED: f32 = 9.0;

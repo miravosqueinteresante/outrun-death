@@ -1,7 +1,8 @@
 //! Máquina de estados determinista del juego.
 
 use crate::config::{
-    DASH_COOLDOWN_MS, DASH_DURATION_MS, DASH_SPEED, MAX_HP, MOVE_SPEED, PLAYER_RADIUS, TURN_SPEED,
+    DASH_COOLDOWN_MS, DASH_DURATION_MS, DASH_SPEED, MAX_HP, MAX_TURN_PER_FRAME, MOVE_SPEED,
+    PLAYER_RADIUS,
 };
 use crate::map::Map;
 
@@ -12,7 +13,8 @@ pub struct InputFrame {
     pub move_x: f32,
     /// Movimiento adelante/atrás (-1..1): +1 = adelante.
     pub move_y: f32,
-    /// Factor de giro horizontal (-1..1): +1 = girar a la derecha.
+    /// Giro horizontal de este frame en radianes: positivo = girar a la derecha.
+    /// Se limita a `MAX_TURN_PER_FRAME` por frame.
     pub turn: f32,
     /// Solicitud de dash.
     pub dash: bool,
@@ -95,10 +97,9 @@ impl GameState {
         }
         let dt = dt_ms as f32 / 1000.0;
 
-        // Giro horizontal (sin eje vertical).
-        let turn = input.turn.clamp(-1.0, 1.0);
-        self.player.angle =
-            (self.player.angle + turn * TURN_SPEED * dt).rem_euclid(std::f32::consts::TAU);
+        // Giro horizontal (sin eje vertical): `turn` ya es el delta en radianes del frame.
+        let turn = input.turn.clamp(-MAX_TURN_PER_FRAME, MAX_TURN_PER_FRAME);
+        self.player.angle = (self.player.angle + turn).rem_euclid(std::f32::consts::TAU);
 
         // Vector de movimiento en coordenadas de mundo.
         let (fx, fy) = (self.player.angle.cos(), self.player.angle.sin());
@@ -169,7 +170,7 @@ impl GameState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{COMBO_TIMEOUT_MS, PLAYER_RADIUS};
+    use crate::config::{COMBO_TIMEOUT_MS, MAX_TURN_PER_FRAME, PLAYER_RADIUS};
 
     fn approx(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-3
@@ -198,7 +199,7 @@ mod tests {
             let input = InputFrame {
                 move_x: ((i % 7) as f32 - 3.0) * 0.25,
                 move_y: 1.0,
-                turn: if i % 50 < 25 { 1.0 } else { -0.5 },
+                turn: if i % 50 < 25 { 0.05 } else { -0.03 },
                 dash: i % 90 == 0,
             };
             a.update(input, 16);
@@ -265,24 +266,36 @@ mod tests {
     }
 
     #[test]
-    fn turning_updates_angle_and_wraps() {
+    fn turning_applies_radian_delta_clamped_and_wraps() {
         let mut s = GameState::new(1);
         for _ in 0..10 {
             s.update(
                 InputFrame {
-                    turn: 1.0,
+                    turn: 0.04,
                     ..InputFrame::default()
                 },
                 16,
             );
         }
-        // 160 ms * 2.6 rad/s = 0.416 rad.
-        assert!(approx(s.player.angle, 0.416));
+        // 10 ticks * 0.04 rad = 0.4 rad.
+        assert!(approx(s.player.angle, 0.4));
+
+        // Un delta desmedido se limita a MAX_TURN_PER_FRAME.
+        let before = s.player.angle;
+        s.update(
+            InputFrame {
+                turn: 100.0,
+                ..InputFrame::default()
+            },
+            16,
+        );
+        assert!(approx(s.player.angle, before + MAX_TURN_PER_FRAME));
+
         // Girar mucho tiempo mantiene el ángulo en [0, TAU).
         for _ in 0..200 {
             s.update(
                 InputFrame {
-                    turn: 1.0,
+                    turn: 0.3,
                     ..InputFrame::default()
                 },
                 16,

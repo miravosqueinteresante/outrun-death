@@ -39,4 +39,7 @@ object GameBridge {
      * Válido solo entre [nativeInit] y [nativeShutdown].
      */
     external fun nativeFrameBuffer(): ByteBuffer?
+
+    /** Milisegundos restantes de cooldown del dash (0 = listo). */
+    external fun nativeDashCooldownMs(): Int
 }

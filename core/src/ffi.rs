@@ -11,6 +11,7 @@
 //! - `nativeUpdate(moveX: Float, moveY: Float, turn: Float, dash: Boolean, dtMs: Int)`
 //! - `nativeRender()`
 //! - `nativeFrameBuffer(): ByteBuffer` (directo, 320*180*4 bytes RGBA)
+//! - `nativeDashCooldownMs(): Int` (ms restantes de cooldown; 0 = dash listo)
 
 use std::sync::Mutex;
 
@@ -164,6 +165,16 @@ pub extern "system" fn Java_com_outrundeath_game_GameBridge_nativeFrameBuffer<'l
         Ok(buf) => buf.into_raw(),
         Err(_) => std::ptr::null_mut(),
     }
+}
+
+/// `GameBridge.nativeDashCooldownMs(): Int` — milisegundos restantes de cooldown
+/// del dash (0 = listo). La UI lo usa para dibujar el botón DASH.
+#[no_mangle]
+pub extern "system" fn Java_com_outrundeath_game_GameBridge_nativeDashCooldownMs<'local>(
+    _env: JNIEnv<'local>,
+    _this: JObject<'local>,
+) -> jint {
+    with_session(|s| s.state.player.dash_cooldown_ms as jint).unwrap_or(0)
 }
 
 #[cfg(test)]
