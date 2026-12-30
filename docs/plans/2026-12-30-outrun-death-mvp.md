@@ -124,9 +124,9 @@ Toolchain (Rust, targets, cargo-ndk, NDK)
 **Description:** Implementar `GameState::new(seed)`, `update(input, dt_ms)` a paso fijo; mapa simétrico 16×16 con 4 columnas de cobertura y pasillos anchos; movimiento/strafe del jugador, colisión con paredes, rotación horizontal, dash con cooldown; tests de colisión, movimiento y determinismo.
 
 **Acceptance criteria:**
-- [ ] Misma semilla + mismos inputs ⇒ mismo estado tras N ticks (test).
-- [ ] El jugador no atraviesa paredes; el dash respeta cooldown y distancia.
-- [ ] Mapa cumple 16×16, simetría y 4 columnas de cobertura.
+- [x] Misma semilla + mismos inputs ⇒ mismo estado tras N ticks (test).
+- [x] El jugador no atraviesa paredes; el dash respeta cooldown y distancia.
+- [x] Mapa cumple 16×16, simetría y 4 columnas de cobertura.
 
 **Verification:** `cargo test --manifest-path core/Cargo.toml` (tests `map`, `player`, `determinism`).
 **Dependencies:** Task 3.

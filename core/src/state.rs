@@ -1,16 +1,18 @@
 //! Máquina de estados determinista del juego.
 
-use crate::config::MAX_HP;
+use crate::config::{
+    DASH_COOLDOWN_MS, DASH_DURATION_MS, DASH_SPEED, MAX_HP, MOVE_SPEED, PLAYER_RADIUS, TURN_SPEED,
+};
 use crate::map::Map;
 
 /// Entrada normalizada que llega desde la capa Android.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct InputFrame {
-    /// Movimiento lateral/strafe (-1..1).
+    /// Strafe lateral (-1..1): +1 = derecha.
     pub move_x: f32,
-    /// Movimiento adelante/atrás (-1..1).
+    /// Movimiento adelante/atrás (-1..1): +1 = adelante.
     pub move_y: f32,
-    /// Giro horizontal del frame (radianes).
+    /// Factor de giro horizontal (-1..1): +1 = girar a la derecha.
     pub turn: f32,
     /// Solicitud de dash.
     pub dash: bool,
@@ -20,9 +22,16 @@ pub struct InputFrame {
 pub struct Player {
     pub x: f32,
     pub y: f32,
-    /// Ángulo en radianes; 0 = mirando al este (+X).
+    /// Ángulo en radianes; 0 = mirando al este (+X); crece hacia el sur (+Y).
     pub angle: f32,
     pub hp: i32,
+    /// Milisegundos restantes de dash activo.
+    pub dash_timer_ms: u32,
+    /// Milisegundos restantes hasta poder volver a usar dash.
+    pub dash_cooldown_ms: u32,
+    /// Dirección fijada al iniciar el dash (vector unitario).
+    pub dash_dx: f32,
+    pub dash_dy: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -37,6 +46,22 @@ pub struct GameState {
     pub rng: u32,
 }
 
+/// `true` si un círculo de radio `radius` centrado en (x, y) no toca ninguna pared.
+fn can_stand(map: &Map, x: f32, y: f32, radius: f32) -> bool {
+    let min_x = (x - radius).floor() as i32;
+    let max_x = (x + radius).floor() as i32;
+    let min_y = (y - radius).floor() as i32;
+    let max_y = (y + radius).floor() as i32;
+    for cy in min_y..=max_y {
+        for cx in min_x..=max_x {
+            if map.is_wall(cx, cy) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 impl GameState {
     pub fn new(seed: u32) -> Self {
         let map = Map::arena();
@@ -49,6 +74,10 @@ impl GameState {
                 y,
                 angle: 0.0,
                 hp: MAX_HP,
+                dash_timer_ms: 0,
+                dash_cooldown_ms: 0,
+                dash_dx: 0.0,
+                dash_dy: 0.0,
             },
             wave: 1,
             combo: 0,
@@ -59,9 +88,71 @@ impl GameState {
     }
 
     /// Avanza la simulación exactamente `dt_ms` milisegundos.
-    /// El movimiento, colisiones y combate se implementan en Tasks 6+.
-    pub fn update(&mut self, _input: InputFrame, _dt_ms: u32) {
+    pub fn update(&mut self, input: InputFrame, dt_ms: u32) {
         self.tick += 1;
+        if dt_ms == 0 {
+            return;
+        }
+        let dt = dt_ms as f32 / 1000.0;
+
+        // Giro horizontal (sin eje vertical).
+        let turn = input.turn.clamp(-1.0, 1.0);
+        self.player.angle =
+            (self.player.angle + turn * TURN_SPEED * dt).rem_euclid(std::f32::consts::TAU);
+
+        // Vector de movimiento en coordenadas de mundo.
+        let (fx, fy) = (self.player.angle.cos(), self.player.angle.sin());
+        let (rx, ry) = (-self.player.angle.sin(), self.player.angle.cos());
+        let mut world_x = fx * input.move_y.clamp(-1.0, 1.0) + rx * input.move_x.clamp(-1.0, 1.0);
+        let mut world_y = fy * input.move_y.clamp(-1.0, 1.0) + ry * input.move_x.clamp(-1.0, 1.0);
+        let len = (world_x * world_x + world_y * world_y).sqrt();
+        if len > 1.0 {
+            world_x /= len;
+            world_y /= len;
+        }
+
+        // Cooldown de dash.
+        if self.player.dash_cooldown_ms > 0 {
+            self.player.dash_cooldown_ms =
+                self.player.dash_cooldown_ms.saturating_sub(dt_ms);
+        }
+
+        // Inicio de dash: en la dirección de movimiento o, si no hay input, hacia adelante.
+        if input.dash && self.player.dash_timer_ms == 0 && self.player.dash_cooldown_ms == 0 {
+            let (dx, dy) = if len > 1e-4 {
+                (world_x / len, world_y / len)
+            } else {
+                (fx, fy)
+            };
+            self.player.dash_dx = dx;
+            self.player.dash_dy = dy;
+            self.player.dash_timer_ms = DASH_DURATION_MS;
+            self.player.dash_cooldown_ms = DASH_COOLDOWN_MS;
+        }
+
+        if self.player.dash_timer_ms > 0 {
+            let step_ms = self.player.dash_timer_ms.min(dt_ms);
+            let dist = DASH_SPEED * (step_ms as f32 / 1000.0);
+            self.move_player(self.player.dash_dx * dist, self.player.dash_dy * dist);
+            self.player.dash_timer_ms = self.player.dash_timer_ms.saturating_sub(dt_ms);
+        } else {
+            let dist = MOVE_SPEED * dt;
+            self.move_player(world_x * dist, world_y * dist);
+        }
+    }
+
+    /// Movimiento con colisión círculo-vs-celda, separado por eje para permitir deslizamiento.
+    fn move_player(&mut self, dx: f32, dy: f32) {
+        let map = &self.map;
+        let p = &mut self.player;
+        let nx = p.x + dx;
+        if can_stand(map, nx, p.y, PLAYER_RADIUS) {
+            p.x = nx;
+        }
+        let ny = p.y + dy;
+        if can_stand(map, p.x, ny, PLAYER_RADIUS) {
+            p.y = ny;
+        }
     }
 
     /// PRNG xorshift32 determinista (misma semilla => misma secuencia).
@@ -78,7 +169,11 @@ impl GameState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::COMBO_TIMEOUT_MS;
+    use crate::config::{COMBO_TIMEOUT_MS, PLAYER_RADIUS};
+
+    fn approx(a: f32, b: f32) -> bool {
+        (a - b).abs() < 1e-3
+    }
 
     #[test]
     fn new_state_starts_clean() {
@@ -90,6 +185,8 @@ mod tests {
         assert_eq!(s.player.hp, MAX_HP);
         assert_eq!((s.player.x, s.player.y), (7.5, 7.5));
         assert_eq!(s.player.angle, 0.0);
+        assert_eq!(s.player.dash_timer_ms, 0);
+        assert_eq!(s.player.dash_cooldown_ms, 0);
         assert_eq!(COMBO_TIMEOUT_MS, 3000);
     }
 
@@ -97,17 +194,229 @@ mod tests {
     fn update_is_deterministic() {
         let mut a = GameState::new(1234);
         let mut b = GameState::new(1234);
-        let input = InputFrame {
-            move_y: 1.0,
-            turn: 0.1,
-            ..InputFrame::default()
-        };
-        for _ in 0..100 {
+        for i in 0..300u32 {
+            let input = InputFrame {
+                move_x: ((i % 7) as f32 - 3.0) * 0.25,
+                move_y: 1.0,
+                turn: if i % 50 < 25 { 1.0 } else { -0.5 },
+                dash: i % 90 == 0,
+            };
             a.update(input, 16);
             b.update(input, 16);
         }
         assert_eq!(a, b);
-        assert_eq!(a.tick, 100);
+        assert_eq!(a.tick, 300);
+    }
+
+    #[test]
+    fn moving_forward_moves_along_facing_direction() {
+        let mut s = GameState::new(1);
+        let start_x = s.player.x;
+        let start_y = s.player.y;
+        for _ in 0..10 {
+            s.update(
+                InputFrame {
+                    move_y: 1.0,
+                    ..InputFrame::default()
+                },
+                16,
+            );
+        }
+        // 160 ms a 3.2 celdas/s = 0.512 celdas hacia el este.
+        assert!(approx(s.player.x, start_x + 0.512));
+        assert!(approx(s.player.y, start_y));
+    }
+
+    #[test]
+    fn strafe_moves_perpendicular_to_facing() {
+        let mut s = GameState::new(1);
+        let start_x = s.player.x;
+        let start_y = s.player.y;
+        for _ in 0..10 {
+            s.update(
+                InputFrame {
+                    move_x: 1.0,
+                    ..InputFrame::default()
+                },
+                16,
+            );
+        }
+        // Mirando al este (+X), derecha = +Y (sur).
+        assert!(approx(s.player.x, start_x));
+        assert!(approx(s.player.y, start_y + 0.512));
+    }
+
+    #[test]
+    fn diagonal_movement_is_normalized() {
+        let mut s = GameState::new(1);
+        let (x0, y0) = (s.player.x, s.player.y);
+        for _ in 0..10 {
+            s.update(
+                InputFrame {
+                    move_x: 1.0,
+                    move_y: 1.0,
+                    ..InputFrame::default()
+                },
+                16,
+            );
+        }
+        let dist = ((s.player.x - x0).powi(2) + (s.player.y - y0).powi(2)).sqrt();
+        assert!(approx(dist, 0.512));
+    }
+
+    #[test]
+    fn turning_updates_angle_and_wraps() {
+        let mut s = GameState::new(1);
+        for _ in 0..10 {
+            s.update(
+                InputFrame {
+                    turn: 1.0,
+                    ..InputFrame::default()
+                },
+                16,
+            );
+        }
+        // 160 ms * 2.6 rad/s = 0.416 rad.
+        assert!(approx(s.player.angle, 0.416));
+        // Girar mucho tiempo mantiene el ángulo en [0, TAU).
+        for _ in 0..200 {
+            s.update(
+                InputFrame {
+                    turn: 1.0,
+                    ..InputFrame::default()
+                },
+                16,
+            );
+        }
+        assert!(s.player.angle >= 0.0 && s.player.angle < std::f32::consts::TAU);
+    }
+
+    #[test]
+    fn walls_block_movement_and_allow_sliding() {
+        let mut s = GameState::new(1);
+        // Mirando al norte (-Y), pegado a la pared superior (fila 0).
+        s.player.x = 2.0;
+        s.player.y = 1.25;
+        s.player.angle = -std::f32::consts::FRAC_PI_2;
+
+        // Avanzar contra la pared: no debe atravesarla.
+        for _ in 0..30 {
+            s.update(
+                InputFrame {
+                    move_y: 1.0,
+                    ..InputFrame::default()
+                },
+                16,
+            );
+        }
+        assert!(s.player.y >= 1.0 + PLAYER_RADIUS - 1e-3);
+        assert!(approx(s.player.x, 2.0));
+
+        // Avanzar en diagonal contra la pared: se desliza por el eje libre (+X).
+        let x_before = s.player.x;
+        for _ in 0..10 {
+            s.update(
+                InputFrame {
+                    move_x: 1.0,
+                    move_y: 1.0,
+                    ..InputFrame::default()
+                },
+                16,
+            );
+        }
+        assert!(s.player.x > x_before + 0.2);
+        assert!(s.player.y >= 1.0 + PLAYER_RADIUS - 1e-3);
+    }
+
+    #[test]
+    fn dash_has_cooldown_and_expected_distance() {
+        let mut s = GameState::new(1);
+        let start_x = s.player.x;
+
+        // Disparar dash (primer tick de 16 ms).
+        s.update(
+            InputFrame {
+                dash: true,
+                ..InputFrame::default()
+            },
+            16,
+        );
+        assert!(s.player.dash_cooldown_ms > 0);
+
+        // Mantener durante 160 ms totales: el dash dura 130 ms y recorre 9 * 0.13 = 1.17.
+        for _ in 0..9 {
+            s.update(InputFrame::default(), 16);
+        }
+        assert!(approx(s.player.x - start_x, DASH_SPEED * DASH_DURATION_MS as f32 / 1000.0));
+
+        // Un segundo dash inmediato es ignorado mientras el cooldown siga activo.
+        let x_after_dash = s.player.x;
+        s.update(
+            InputFrame {
+                dash: true,
+                ..InputFrame::default()
+            },
+            16,
+        );
+        assert!(approx(s.player.x, x_after_dash));
+        assert!(s.player.dash_cooldown_ms > 0);
+
+        // Pasado el cooldown, el dash vuelve a estar disponible.
+        for _ in 0..60 {
+            s.update(InputFrame::default(), 16);
+        }
+        assert_eq!(s.player.dash_cooldown_ms, 0);
+        let x_before_second = s.player.x;
+        s.update(
+            InputFrame {
+                dash: true,
+                ..InputFrame::default()
+            },
+            16,
+        );
+        assert!(s.player.x > x_before_second);
+    }
+
+    #[test]
+    fn dash_uses_movement_direction_when_present() {
+        let mut s = GameState::new(1);
+        let (x0, y0) = (s.player.x, s.player.y);
+        // Mirando al este, strafe a la derecha (+Y) + dash => se mueve en +Y.
+        for _ in 0..10 {
+            s.update(
+                InputFrame {
+                    move_x: 1.0,
+                    dash: true,
+                    ..InputFrame::default()
+                },
+                16,
+            );
+            // solo el primer tick dispara el dash; los demás no deben alterar dirección
+            if s.player.dash_timer_ms == 0 && s.tick > 1 {
+                break;
+            }
+        }
+        assert!(s.player.y > y0 + 0.5);
+        assert!(approx(s.player.x, x0));
+    }
+
+    #[test]
+    fn dash_cannot_cross_walls() {
+        let mut s = GameState::new(1);
+        s.player.x = 2.0;
+        s.player.y = 1.25;
+        s.player.angle = -std::f32::consts::FRAC_PI_2;
+        for _ in 0..10 {
+            s.update(
+                InputFrame {
+                    move_y: 1.0,
+                    dash: true,
+                    ..InputFrame::default()
+                },
+                16,
+            );
+        }
+        assert!(s.player.y >= 1.0 + PLAYER_RADIUS - 1e-3);
     }
 
     #[test]
