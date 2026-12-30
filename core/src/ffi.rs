@@ -19,6 +19,7 @@ use jni::objects::{JClass, JObject};
 use jni::sys::{jboolean, jfloat, jint, jobject, jstring, JNI_FALSE};
 use jni::JNIEnv;
 
+use crate::entities::EntityKind;
 use crate::raycast::FrameBuffer;
 use crate::state::{GameState, InputFrame};
 
@@ -30,8 +31,15 @@ pub struct Session {
 
 impl Session {
     pub fn new(seed: u32) -> Self {
+        let mut state = GameState::new(seed);
+        // Demo temporal (Task 10): una entidad de cada tipo frente al spawn para
+        // verificar sprites en dispositivo. Task 11 lo reemplaza por el spawner
+        // de oleadas.
+        state.spawn_entity(EntityKind::Imp, 10.5, 7.2);
+        state.spawn_entity(EntityKind::Eye, 11.5, 9.2);
+        state.spawn_entity(EntityKind::Barrel, 9.5, 6.8);
         Self {
-            state: GameState::new(seed),
+            state,
             fb: FrameBuffer::new(),
         }
     }

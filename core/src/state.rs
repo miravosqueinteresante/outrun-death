@@ -4,7 +4,8 @@ use crate::config::{
     DASH_COOLDOWN_MS, DASH_DURATION_MS, DASH_SPEED, MAX_HP, MAX_TURN_PER_FRAME, MOVE_SPEED,
     PLAYER_RADIUS,
 };
-use crate::map::Map;
+use crate::entities::{Entity, Projectile};
+use crate::map::{move_with_slide, Map};
 
 /// Entrada normalizada que llega desde la capa Android.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -41,27 +42,13 @@ pub struct GameState {
     pub tick: u64,
     pub map: Map,
     pub player: Player,
+    pub entities: Vec<Entity>,
+    pub projectiles: Vec<Projectile>,
     pub wave: u32,
     pub combo: u32,
     pub combo_timer_ms: u32,
     pub score: u32,
     pub rng: u32,
-}
-
-/// `true` si un círculo de radio `radius` centrado en (x, y) no toca ninguna pared.
-fn can_stand(map: &Map, x: f32, y: f32, radius: f32) -> bool {
-    let min_x = (x - radius).floor() as i32;
-    let max_x = (x + radius).floor() as i32;
-    let min_y = (y - radius).floor() as i32;
-    let max_y = (y + radius).floor() as i32;
-    for cy in min_y..=max_y {
-        for cx in min_x..=max_x {
-            if map.is_wall(cx, cy) {
-                return false;
-            }
-        }
-    }
-    true
 }
 
 impl GameState {
@@ -81,6 +68,8 @@ impl GameState {
                 dash_dx: 0.0,
                 dash_dy: 0.0,
             },
+            entities: Vec::new(),
+            projectiles: Vec::new(),
             wave: 1,
             combo: 0,
             combo_timer_ms: 0,
@@ -140,20 +129,25 @@ impl GameState {
             let dist = MOVE_SPEED * dt;
             self.move_player(world_x * dist, world_y * dist);
         }
+
+        // Entidades, proyectiles y limpieza de muertos.
+        self.update_entities(dt_ms, dt);
+        self.update_projectiles(dt_ms, dt);
+        self.cleanup_dead();
     }
 
     /// Movimiento con colisión círculo-vs-celda, separado por eje para permitir deslizamiento.
     fn move_player(&mut self, dx: f32, dy: f32) {
-        let map = &self.map;
-        let p = &mut self.player;
-        let nx = p.x + dx;
-        if can_stand(map, nx, p.y, PLAYER_RADIUS) {
-            p.x = nx;
-        }
-        let ny = p.y + dy;
-        if can_stand(map, p.x, ny, PLAYER_RADIUS) {
-            p.y = ny;
-        }
+        let (nx, ny) = move_with_slide(
+            &self.map,
+            self.player.x,
+            self.player.y,
+            PLAYER_RADIUS,
+            dx,
+            dy,
+        );
+        self.player.x = nx;
+        self.player.y = ny;
     }
 
     /// PRNG xorshift32 determinista (misma semilla => misma secuencia).
@@ -188,6 +182,8 @@ mod tests {
         assert_eq!(s.player.angle, 0.0);
         assert_eq!(s.player.dash_timer_ms, 0);
         assert_eq!(s.player.dash_cooldown_ms, 0);
+        assert!(s.entities.is_empty());
+        assert!(s.projectiles.is_empty());
         assert_eq!(COMBO_TIMEOUT_MS, 3000);
     }
 

@@ -62,6 +62,38 @@ impl Map {
     }
 }
 
+/// `true` si un círculo de radio `radius` centrado en (x, y) no toca ninguna pared.
+pub fn can_stand(map: &Map, x: f32, y: f32, radius: f32) -> bool {
+    let min_x = (x - radius).floor() as i32;
+    let max_x = (x + radius).floor() as i32;
+    let min_y = (y - radius).floor() as i32;
+    let max_y = (y + radius).floor() as i32;
+    for cy in min_y..=max_y {
+        for cx in min_x..=max_x {
+            if map.is_wall(cx, cy) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Mueve un círculo con colisión eje a eje (permite deslizar por paredes).
+/// Devuelve la nueva posición sin modificar el estado.
+pub fn move_with_slide(map: &Map, x: f32, y: f32, radius: f32, dx: f32, dy: f32) -> (f32, f32) {
+    let mut nx = x;
+    let mut ny = y;
+    let tx = x + dx;
+    if can_stand(map, tx, y, radius) {
+        nx = tx;
+    }
+    let ty = y + dy;
+    if can_stand(map, nx, ty, radius) {
+        ny = ty;
+    }
+    (nx, ny)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

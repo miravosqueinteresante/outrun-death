@@ -29,3 +29,42 @@ pub const MAX_HP: i32 = 100;
 
 /// Tiempo máximo sin bajas antes de resetear el combo.
 pub const COMBO_TIMEOUT_MS: u32 = 3000;
+
+// --- Entidades -----------------------------------------------------------------
+
+/// Imp (rojo): persigue al jugador en línea recta y ataca al contacto.
+pub const IMP_HP: i32 = 30;
+pub const IMP_SPEED: f32 = 2.3;
+pub const IMP_RADIUS: f32 = 0.32;
+pub const IMP_DAMAGE: i32 = 12;
+/// Distancia centro-a-centro a la que el Imp golpea (radios + margen).
+pub const IMP_ATTACK_RANGE: f32 = 0.62;
+pub const IMP_ATTACK_COOLDOWN_MS: u32 = 700;
+
+/// Ojo / Torreta (amarillo): estático, dispara proyectiles lentos con línea de visión.
+pub const EYE_HP: i32 = 20;
+pub const EYE_RADIUS: f32 = 0.34;
+pub const EYE_FIRE_INTERVAL_MS: u32 = 2200;
+/// Reintento tras fallar la línea de visión.
+pub const EYE_RETRY_MS: u32 = 250;
+pub const EYE_INITIAL_DELAY_MIN_MS: u32 = 800;
+pub const EYE_INITIAL_DELAY_SPAN_MS: u32 = 1200;
+
+/// Proyectiles del Ojo.
+pub const EYE_PROJECTILE_SPEED: f32 = 2.2;
+pub const EYE_PROJECTILE_DAMAGE: i32 = 8;
+pub const PROJECTILE_RADIUS: f32 = 0.14;
+pub const PROJECTILE_TTL_MS: u32 = 6000;
+
+/// Barril explosivo (naranja): estático; detona por AoE al morir.
+pub const BARREL_HP: i32 = 10;
+pub const BARREL_RADIUS: f32 = 0.32;
+pub const BARREL_EXPLOSION_RADIUS: f32 = 2.5;
+pub const BARREL_EXPLOSION_DAMAGE: i32 = 45;
+
+/// Milisegundos que una entidad se ve en blanco tras recibir daño.
+pub const HIT_FLASH_MS: u32 = 90;
+
+/// Escopeta (hitscan): alcance máximo y daño por disparo (para Task 12).
+pub const SHOTGUN_RANGE: f32 = 24.0;
+pub const SHOTGUN_DAMAGE: i32 = 12;

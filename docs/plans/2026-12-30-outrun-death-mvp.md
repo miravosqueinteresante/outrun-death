@@ -176,9 +176,11 @@ Toolchain (Rust, targets, cargo-ndk, NDK)
 **Description:** Implementar en Rust: Imp perseguidor rápido; Ojo/Torreta que dispara proyectiles lentos visibles; Barril estático que explota por AoE al recibir disparo; colisiones, daño al jugador y muerte de entidades. Render como billboards en el framebuffer (sprites procedurales simples/geométricos). Tests deterministas.
 
 **Acceptance criteria:**
-- [ ] Cada entidad se comporta según spec (tests).
-- [ ] Barril explota y daña en radio; Ojo dispara proyectiles esquivables; Imp persigue.
-- [ ] Los billboards se renderizan con oclusión/orden correctos.
+- [x] Cada entidad se comporta según spec (tests): Imp persigue y golpea con cooldown (700 ms), Ojo dispara cada 2200 ms solo con línea de visión, Barril estático detona por AoE.
+- [x] Barril explota y daña en radio con caída lineal (radio 2,5; daño 45→0) y reacción en cadena; Ojo dispara proyectiles lentos (2,2 celdas/s, 8 de daño) esquivables; Imp persigue a 2,3 celdas/s y respeta paredes.
+- [x] Los billboards se renderizan con z-buffer por columna (oclusión por paredes y entre sprites, el más cercano gana), niebla y flash de impacto; sprites procedurales 8×8 (Imp rojo, Ojo amarillo, Barril naranja) y proyectil 4×4; runs por texel para mantener el frame budget (Rust ~3,6 ms).
+- [x] `hitscan` (alcance 24, daño 12) listo para auto-fire de Task 12; limpieza de muertos tras cada `update()`.
+- [x] Demo temporal en `Session::new` (una entidad de cada tipo) verificada en Xiaomi; Task 11 la reemplaza por el spawner de oleadas.
 
 **Verification:** `cargo test --manifest-path core/Cargo.toml` + prueba visual.
 **Dependencies:** Task 7.

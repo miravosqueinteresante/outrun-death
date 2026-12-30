@@ -4,6 +4,7 @@
 //! La capa Android (Kotlin) solo presenta el framebuffer y maneja input/UI.
 
 pub mod config;
+pub mod entities;
 pub mod ffi;
 pub mod map;
 pub mod raycast;

@@ -163,6 +163,9 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             var fpsStartNs = lastNs
             var fpsFrames = 0
             var sumFrameMs = 0.0
+            var sumNativeMs = 0.0
+            var sumCopyMs = 0.0
+            var sumDrawMs = 0.0
             var worstFrameMs = 0f
 
             while (running) {
@@ -180,10 +183,11 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                     dtMs,
                 )
                 GameBridge.nativeRender()
+                val afterRust = System.nanoTime()
                 frameBuffer.rewind()
                 bitmap.copyPixelsFromBuffer(frameBuffer)
-
                 val dashCooldownMs = GameBridge.nativeDashCooldownMs()
+                val afterNative = System.nanoTime()
                 val canvas = lockCanvasSafely(holder)
                 if (canvas != null) {
                     try {
@@ -196,6 +200,9 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 val frameMs = (t1 - t0) / 1_000_000f
                 fpsFrames++
                 sumFrameMs += frameMs
+                sumNativeMs += (afterRust - t0) / 1_000_000f
+                sumCopyMs += (afterNative - afterRust) / 1_000_000f
+                sumDrawMs += (t1 - afterNative) / 1_000_000f
                 if (frameMs > worstFrameMs) worstFrameMs = frameMs
 
                 if (t1 - fpsStartNs >= 1_000_000_000L) {
@@ -204,15 +211,21 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                         TAG,
                         String.format(
                             Locale.US,
-                            "fps=%.1f avg=%.2fms worst=%.2fms",
+                            "fps=%.1f avg=%.2fms (rust=%.2fms copy=%.2fms draw=%.2fms) worst=%.2fms",
                             fpsFrames / seconds,
                             sumFrameMs / fpsFrames,
+                            sumNativeMs / fpsFrames,
+                            sumCopyMs / fpsFrames,
+                            sumDrawMs / fpsFrames,
                             worstFrameMs,
                         ),
                     )
                     fpsFrames = 0
                     fpsStartNs = t1
                     sumFrameMs = 0.0
+                    sumNativeMs = 0.0
+                    sumCopyMs = 0.0
+                    sumDrawMs = 0.0
                     worstFrameMs = 0f
                 }
 
