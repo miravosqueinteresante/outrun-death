@@ -10,7 +10,7 @@ Build Rust: `--release` con `opt-level = "z"`, `lto = true`, `codegen-units = 1`
 | Artefacto | Bytes | Tamaño |
 |---|---:|---:|
 | `app-release-unsigned.apk` (R8, 2 ABIs) | 657 998 | **0,66 MB** |
-| `app-debug.apk` | 1 530 944 | 1,46 MB |
+| `app-debug.apk` | 1 530 880 | 1,46 MB |
 | `liboutrun_core.so` arm64-v8a | 356 448 | ~348 KB |
 | `liboutrun_core.so` armeabi-v7a | 246 176 | ~240 KB |
 
@@ -25,10 +25,10 @@ Telemetría propia en el hilo de render (media por segundo, ventana móvil):
 
 | Escenario | FPS | Frame medio | Rust (update+render) | Copia framebuffer | Draw (registro GPU + lock/unlock) | Peor frame |
 |---|---:|---:|---:|---:|---:|---:|
-| Release idle / partida (sin input adb) | 60,0–60,3 | 3,0–8,2 ms | 1,2–4,4 ms | 0,3–0,5 ms | 1,2–6,8 ms | 4–20 ms |
+| Release idle / partida (sin input adb) | 59,6–60,4 | 3,0–17 ms (varía con la carga térmica) | 1,2–4,4 ms | 0,3–0,9 ms | 1,2–14 ms | 4–43 ms |
 | Release durante inyección `adb input` (proceso extra en el móvil) | 58–60 | 9–17 ms | 2–4,4 ms | 0,3–0,5 ms | 2–13 ms | hasta ~32 ms (contención de CPU por `input`) |
 
-Presupuesto a 60 fps: 16,6 ms. En régimen normal el trabajo por frame queda en **3–8 ms**, con el hilo de render a prioridad `THREAD_PRIORITY_DISPLAY`. El coste de Rust subió ~0,5–1 ms frente a v0.1 (texturas 32×32, sprites 24×24, muro de fuego y gradientes de fondo) y sigue muy por debajo del objetivo (≤ 6 ms).
+Presupuesto a 60 fps: 16,6 ms. El hilo de render corre a prioridad `THREAD_PRIORITY_DISPLAY` y el frame se mantiene en 60 fps; el coste de dibujo varía con la carga térmica del dispositivo (3–8 ms en frío, hasta ~15 ms en caliente, aún dentro del presupuesto). El coste de Rust subió ~0,5–1 ms frente a v0.1 (texturas 32×32, sprites 24×24, muro de fuego y gradientes de fondo) y sigue muy por debajo del objetivo (≤ 6 ms).
 
 ### Historial de optimización
 
@@ -70,7 +70,7 @@ Presupuesto a 60 fps: 16,6 ms. En régimen normal el trabajo por frame queda en 
 | Asset estable | `outrun-death.apk` |
 | Firma de `v0.2.0` | Fallback debug (sin secretos de firma configurados); nota visible en la Release |
 | Workflow de release | `android-release.yml`: Rust tests+clippy, cargo-ndk (2 ABIs), Gradle tests+lint, verificación < 5 MB y `.so`, publicación |
-| Verificación del APK descargado | Descargado de la URL estable → `adb install` en Xiaomi 2312CRNCCL → logcat `core v0.2.0`, `audio synth listo: 8/8`, 60 fps |
+| Verificación del APK descargado | Descargado de la URL estable (1 530 880 B, SHA-256 `d2ecc28fef2dd37c23944b36f32f059c9f0985c03e87b583f580e33c33221636`) → `adb install` en Xiaomi 2312CRNCCL → logcat `core v0.2.0`, `audio synth listo: 8/8`, 59,6–60,4 fps, GAME OVER y reinicio con toque |
 
 El APK release firmado con keystore propio (~0,66 MB con R8) se publicará cuando se configuren los 4 secretos `OUTRUN_KEYSTORE_BASE64`, `OUTRUN_KEYSTORE_PASSWORD`, `OUTRUN_KEY_ALIAS` y `OUTRUN_KEY_PASSWORD` (ver README → CI y release).
 

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Etiqueta de versión (p. ej. v0.1.0)"
+        description: "Etiqueta de versión (p. ej. v0.2.1)"
         required: true
-        default: "v0.1.0"
+        default: "v0.2.1"
 
 permissions:
   contents: write
@@ -153,9 +153,9 @@ jobs:
             signing="APK de prueba **firmado con clave debug** (aún no hay secretos de firma configurados)."
           fi
           cat > "$RUNNER_TEMP/release-notes.md" <<EOF
-          ## Outrun Death ${TAG} (MVP)
+          ## Outrun Death ${TAG} — Fuga con muro de muerte
 
-          Arena FPS minimalista para Android: raycasting a 60 FPS, auto-fire, dash y oleadas infinitas en un APK de menos de 1 MB.
+          FPS de fuga minimalista para Android: cruza 5 sectores hasta la extracción mientras un muro de fuego avanza detrás de ti. Escopeta manual, pixel-art 24×24 y raycasting a 60 FPS en un APK de 0,66 MB (release con R8).
 
           ### Descarga
           - **APK:** \`outrun-death.apk\` — ${APK_SIZE_KB} KB, Android 8.0+ (API 26), ARM \`arm64-v8a\` / \`armeabi-v7a\`.
@@ -163,14 +163,14 @@ jobs:
           - **SHA-256:** \`${APK_SHA256}\`
 
           ### Incluye
-          - Núcleo determinista en Rust (estado, DDA 320×180, entidades, oleadas, combo, eventos) + shell Kotlin/Canvas con render hardware.
-          - Imp perseguidor, Ojo/Torreta con proyectiles esquivables y Barril explosivo con reacción en cadena.
-          - Auto-fire con hit marker, escopeta 2D con retroceso y fogonazo, chispas; combo «Sangre = Combo» con barra de 3 s y orbes que curan.
-          - HUD + radar circular, 8 SFX sintetizados en memoria (sin archivos de audio) y hápticos.
+          - Núcleo determinista en Rust: 5 sectores autorados A→B, muro de muerte que retrocede 0,75 celdas con cada baja, extracción, rangos D–S y récord local.
+          - Escopeta manual de 5 perdigones con 600 ms de bombeo, botón FIRE con *fire-and-drag* (sin auto-fire ni dash), Imp, Ojo/Torreta y Barril en cadena.
+          - Pixel-art 24×24 con contorno oscuro, paredes procedurales 32×32, muro de fuego, viewmodel de escopeta con manos, bombeo, fogonazo y humo.
+          - HUD con SECTOR n/5, DEATH x.x m, combo, estado de escopeta y radar con salida; overlays EXTRACTION/GAME OVER; 8 SFX sintetizados en memoria (sin archivos de audio) y hápticos.
           - Sin permiso de red, sin anuncios, 100 % offline. Licencia MIT.
 
           ### Verificación
-          - 69 tests Rust + 22 tests Kotlin, Clippy y lint sin warnings; 60 fps medidos en Xiaomi 2312CRNCCL (Android 16).
+          - 79 tests Rust + 39 tests Kotlin, Clippy y lint sin warnings; 60 fps medidos en Xiaomi 2312CRNCCL (Android 16).
           - Métricas completas: https://github.com/miravosqueinteresante/outrun-death/blob/main/docs/metrics.md
 
           Landing: https://miravosqueinteresante.github.io/outrun-death/
@@ -178,5 +178,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${APK_ASSET}#${APK_ASSET}" --clobber
           else
-            gh release create "$TAG" "${APK_ASSET}#${APK_ASSET}" --title "Outrun Death ${TAG} — MVP" --notes-file "$RUNNER_TEMP/release-notes.md"
+            gh release create "$TAG" "${APK_ASSET}#${APK_ASSET}" --title "Outrun Death ${TAG} — Fuga con muro de muerte" --notes-file "$RUNNER_TEMP/release-notes.md"
           fi

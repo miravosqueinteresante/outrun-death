@@ -89,7 +89,7 @@ Dispositivo de prueba: **Xiaomi 2312CRNCCL** (Android 16, SDK 36, `armeabi-v7a` 
 | APK release (sin firmar, `arm64-v8a` + `armeabi-v7a`) | **657 998 B (0,66 MB)** |
 | APK debug (publicado en `v0.2.0`) | 1 530 944 B (1,46 MB) |
 | Tamaño de `liboutrun_core.so` | ~356 KB (`arm64-v8a`), ~246 KB (`armeabi-v7a`) |
-| FPS en partida | **60,0–60,3 fps**; avg 3,0–8,2 ms en régimen normal; worst 4–20 ms |
+| FPS en partida | **59,6–60,4 fps**; avg 3–17 ms según carga térmica; worst 4–43 ms |
 | Reparto del frame | Rust (update+render) 1,2–4,4 ms · copia framebuffer 0,3–0,5 ms · draw/registro GPU 1,2–6,8 ms |
 | Archivos de audio en el APK | 0 |
 | Permisos | solo `VIBRATE` |
