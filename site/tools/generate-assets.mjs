@@ -1,11 +1,31 @@
-// Genera los SVG de la landing (wordmark pixel-art, sprites y favicon).
+// Genera los SVG de la landing (wordmark pixel-art, sprites y favicon) y
+// sincroniza las capturas reales de docs/captures/v0.3 con site/assets.
 // Uso: node site/tools/generate-assets.mjs
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const outDir = join(dirname(fileURLToPath(import.meta.url)), "..", "assets");
+const siteDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const outDir = join(siteDir, "assets");
 mkdirSync(outDir, { recursive: true });
+
+// --- Capturas reales v0.3 (1650×720) → assets de la landing -------------------
+const CAPTURES = {
+  "screenshot-play.png": "spawn.png",
+  "screenshot-action.png": "shot.png",
+  "screenshot-wall.png": "wall.png",
+  "screenshot-critical.png": "critical.png",
+  "screenshot-over.png": "gameover.png",
+};
+const captureDir = join(siteDir, "..", "docs", "captures", "v0.3");
+for (const [asset, source] of Object.entries(CAPTURES)) {
+  const src = join(captureDir, source);
+  if (!existsSync(src)) {
+    console.warn(`captura ausente, se conserva la existente: ${src}`);
+    continue;
+  }
+  copyFileSync(src, join(outDir, asset));
+}
 
 // --- Fuente pixel 5x7 (solo las letras necesarias) ---------------------------
 const GLYPHS = {

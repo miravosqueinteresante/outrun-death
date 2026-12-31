@@ -79,3 +79,13 @@ Se mantiene R2 sin cambios estructurales; cambia el contrato y se añaden piezas
 - **Arte:** pixel-art 24×24 generado por `core/tools/spritegen.mjs` → `core/src/sprite_data.rs` (el render lo consume directamente y la landing genera sus SVG desde los mismos datos); paredes procedurales 32×32, muro de fuego animado, fondo con gradientes por filas, viewmodel de escopeta en perspectiva con manos, bombeo, fogonazo y humo.
 - **Audio:** 8 SFX (se sustituye `dash` por `extract` y `wave` por `sector clear`); hápticos con pulso de extracción.
 - **Tamaño y verificación:** release con R8 **0,66 MB** (2 ABIs); 79 tests Rust + 39 Kotlin, Clippy y lint limpios; 60 fps en Xiaomi 2312CRNCCL; métricas en `docs/metrics.md`.
+
+## Actualización 2026-12-31 — rediseño v0.3 «Fuga armada legible»
+
+Se mantiene R2; se ajustan balance, legibilidad y contrato:
+
+- **Juego:** muro de muerte W1 (gracia de 2,5 s, velocidad `0,55 + 0,10·(sector−1)`, empuje 1,0 celda por baja, mínimo `x = −2,0`), arma de asalto de 5 perdigones × 6 de daño con ángulos fijos `−4°…+4°` y cadencia 300 ms sin deriva (acumulador), Imp con telegrafía de 250 ms, explosiones con línea de visión, S1 rediseñado y `START_Y = EXIT_Y = 8,5`.
+- **Puente JNI v0.3:** se mantiene `nativeUpdate(moveX, moveY, turn, fire, dtMs)`; `nativeState(IntArray)` pasa a **21 ints** añadiendo `[18] wall_eta_ms`, `[19] wall_grace_ms` y `[20] pellets_hit`; `nativeDrainEvents` usa códigos 1..9 (nuevo `WALL_WARN = 9`); `nativeRadar` conserva su layout y la capa Android deriva la línea del muro.
+- **Legibilidad y entrada:** HUD `FUEGO x.x s` con barra referida a 6 s y estado crítico solo por debajo de 1,5 s; radar con línea roja del muro; banner diegético de 1,2 s en S1; deadzone radial de 0,15 con reescalado; buffer de FIRE de 120 ms; pulso sonoro/háptico de proximidad ≤1 cada 500 ms con ETA < 1,5 s.
+- **Audio:** 9 SFX (shot acortado a 90 ms y nuevo `WALL_WARN`).
+- **Tamaño y verificación:** release con R8 **0,66 MB** (658 958 B, 2 ABIs), debug 1,48 MB; **90 tests Rust + 51 Kotlin**, Clippy y lint limpios; 60 fps en Xiaomi 2312CRNCCL; capturas en `docs/captures/v0.3/` y métricas en `docs/metrics.md`.

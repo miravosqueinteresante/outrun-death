@@ -2,9 +2,9 @@
 
 > **Nombre de trabajo:** **Outrun Death** (provisional, aprobado el 2026-12-30). Reemplaza al nombre anterior "DOOM Express". Ver `docs/decisions/ADR-001-nombre-de-trabajo-outrun-death.md`.
 >
-> **Estado:** v0.2.0 «Fuga con muro de muerte» publicada (2026-12-31). Landing: https://miravosqueinteresante.github.io/outrun-death/ · Release: https://github.com/miravosqueinteresante/outrun-death/releases/tag/v0.2.0 · Métricas: `docs/metrics.md` · Diseño v0.2: `docs/superpowers/specs/2026-12-30-rediseno-fuga-muro-muerte-design.md` · ADRs y spec v0.1 en `docs/`. La release es build de prueba firmada con clave debug; el keystore propio en GitHub Secrets queda pendiente.
+> **Estado:** v0.3.0 «Fuga armada legible» publicada (2026-12-31). Landing: https://miravosqueinteresante.github.io/outrun-death/ · Release: https://github.com/miravosqueinteresante/outrun-death/releases/tag/v0.3.0 · Métricas: `docs/metrics.md` · Diseño v0.3: `docs/superpowers/specs/2026-12-31-rediseno-v0.3-fuga-armada-legible-design.md` · Auditoría base: `docs/audits/2026-12-31-auditoria-jugabilidad-v0.2.md` · ADRs y specs anteriores en `docs/`. La release es build de prueba firmada con clave debug; el keystore propio en GitHub Secrets queda pendiente.
 >
-> **Nota:** las secciones 3–5 describen el diseño v0.1 original y se conservan como historial; el diseño vigente es el de v0.2 (ver más abajo).
+> **Nota:** las secciones 3–5 describen el diseño v0.1 original y se conservan como historial; el diseño vigente es el de v0.3 (ver más abajo).
 
 ## 1. Visión General
 * **Objetivo:** Crear un juego Android de acción frenética en primera persona estilo FPS clásico de los 90 (inspiración: *DOOM*, 1993) que sea **simple, ultra liviano (< 5 MB), offline-first y gratis de construir**.
@@ -34,15 +34,16 @@ Stack acordado: **Rust core (`cdylib`) + shell Kotlin/Canvas + Gradle + `cargo-n
 
 ---
 
-## 2b. Diseño vigente (v0.2 «Fuga con muro de muerte»)
+## 2b. Diseño vigente (v0.3 «Fuga armada legible»)
 
-* **Estructura:** run lineal A→B por **5 sectores** de 16×16 autorados (`sectors.rs`); entrar en la compuerta de salida del este avanza al siguiente y tras el 5.º se **extrae** (victoria). Objetivo de run: 45–90 s.
-* **Muro de muerte:** cortina de fuego que avanza detrás a `0,65 + 0,08 × (sector − 1)` celdas/s; cada baja lo empuja 0,75 celdas atrás (mín. 0,4). Si alcanza al jugador, muerte `BURNED`. Muerte por daño = `KILLED`.
-* **Disparo manual (sin auto-fire, sin dash):** botón `FIRE` (mantener dispara, soltar para) con escopeta de 5 perdigones, 6 de daño cada uno, cono ±6°, alcance 14 y 600 ms de bombeo; arrastrar el dedo sobre `FIRE` gira la cámara (*fire-and-drag*). Retícula central + hit marker.
-* **Entidades:** Imp (persigue y golpea), Ojo/Torreta (proyectiles con línea de visión), Barril (explosión en cadena). Sprites pixel-art 24×24 con contorno oscuro y animación; paredes procedurales 32×32; viewmodel de escopeta en perspectiva con manos, bombeo, fogonazo y humo.
-* **HUD:** `SECTOR n/5`, `DEATH x.x m` + barra de peligro, `COMBO xN` + barra de 3 s, `SCORE`, `HP %`, estado `SHELLS READY/PUMPING`, radar con rombo de salida, botón `FIRE` con arco de bombeo.
+* **Estructura:** run lineal A→B por **5 sectores** de 16×16 autorados (`sectors.rs`); entrar en la compuerta de salida del este avanza al siguiente y tras el 5.º se **extrae** (victoria). Objetivo de run: 45–90 s. `START_Y = EXIT_Y = 8,5` para evitar atascos en S2/S4.
+* **Muro de muerte (W1):** cortina de fuego que avanza detrás a `0,55 + 0,10 × (sector − 1)` celdas/s (0,55→0,95) tras **2,5 s de gracia** al cargar sector; cada baja lo empuja **1,0 celda** atrás (mínimo `x = −2,0`). Si alcanza al jugador, muerte `BURNED`. Muerte por daño = `KILLED`.
+* **Legibilidad del muro:** paleta rojo/naranja con chispas crema escasas; HUD `FUEGO x.x s` con ETA y barra referida a 6 s (crítico solo con ETA < 1,5 s); radar con línea roja del muro; pulso sonoro/háptico `WALL_WARN` (evento 9) como máximo cada 500 ms con ETA < 1,5 s; banner diegético de 1,2 s en S1 («CORRE → LLEGA A LA SALIDA» / «El fuego viene de atrás»).
+* **Arma A «escopeta de asalto» (sin auto-fire al soltar, sin dash):** botón `FIRE` (mantener dispara, soltar para) con **5 perdigones × 6 de daño** en abanico fijo `−4°…+4°`, alcance 14, radio `entity.radius × 1,15`, cadencia **300 ms** con acumulador sin deriva, munición infinita, buffer de FIRE de 120 ms y bombeo 70/100/120 ms; arrastrar el dedo sobre `FIRE` gira la cámara (*fire-and-drag*). Joystick con deadzone radial de 0,15 y reescalado.
+* **Entidades:** Imp (persigue y telegrafía 250 ms su primer golpe), Ojo/Torreta (proyectiles con línea de visión), Barril (explosión en cadena con **línea de visión obligatoria**). Sprites pixel-art 24×24 con contorno oscuro y animación; paredes procedurales 32×32; viewmodel de escopeta en perspectiva con manos, bombeo, fogonazo y humo.
+* **HUD:** `SECTOR n/5`, `FUEGO x.x s` + barra de ETA, `COMBO xN` + barra de 3 s, `SCORE`, `HP %`, estado `SHELLS READY/PUMPING`, radar con rombo de salida y línea del muro, botón `FIRE` con arco de recarga; hit marker que crece con los perdigones que impactan.
 * **Fin de run y meta:** overlay `EXTRACTION` (verde) o `GAME OVER` (con causa, sector, score, time, kills, rank, best y `NEW BEST`), rango D–S, récord local en `SharedPreferences`; cualquier toque reinicia.
-* **Contrato JNI v0.2:** `nativeUpdate(moveX, moveY, turn, fire, dtMs)`, `nativeState` de 18 ints, eventos 1..8, radar con kind 4 = salida. Detalle en `docs/decisions/ADR-002-arquitectura-rust-kotlin.md` y en la spec v0.2.
+* **Contrato JNI v0.3:** `nativeUpdate(moveX, moveY, turn, fire, dtMs)`, `nativeState` de **21 ints** (índices 18 `wall_eta_ms`, 19 `wall_grace_ms`, 20 `pellets_hit`), eventos 1..9, radar con kind 4 = salida. Detalle en `docs/decisions/ADR-002-arquitectura-rust-kotlin.md` y en la spec v0.3.
 
 ---
 

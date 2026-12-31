@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Etiqueta de versión (p. ej. v0.2.1)"
+        description: "Etiqueta de versión (p. ej. v0.3.0)"
         required: true
-        default: "v0.2.1"
+        default: "v0.3.0"
 
 permissions:
   contents: write
@@ -153,24 +153,26 @@ jobs:
             signing="APK de prueba **firmado con clave debug** (aún no hay secretos de firma configurados)."
           fi
           cat > "$RUNNER_TEMP/release-notes.md" <<EOF
-          ## Outrun Death ${TAG} — Fuga con muro de muerte
+          ## Outrun Death ${TAG} — Fuga armada legible
 
-          FPS de fuga minimalista para Android: cruza 5 sectores hasta la extracción mientras un muro de fuego avanza detrás de ti. Escopeta manual, pixel-art 24×24 y raycasting a 60 FPS en un APK de 0,66 MB (release con R8).
+          FPS de fuga minimalista para Android: cruza 5 sectores hasta la extracción mientras un muro de fuego avanza detrás de ti. Arma de asalto de 5 perdigones, pixel-art 24×24 y raycasting a 60 FPS en un APK de 0,66 MB (release con R8).
 
           ### Descarga
           - **APK:** \`outrun-death.apk\` — ${APK_SIZE_KB} KB, Android 8.0+ (API 26), ARM \`arm64-v8a\` / \`armeabi-v7a\`.
           - **Firma:** ${signing}
           - **SHA-256:** \`${APK_SHA256}\`
 
-          ### Incluye
-          - Núcleo determinista en Rust: 5 sectores autorados A→B, muro de muerte que retrocede 0,75 celdas con cada baja, extracción, rangos D–S y récord local.
-          - Escopeta manual de 5 perdigones con 600 ms de bombeo, botón FIRE con *fire-and-drag* (sin auto-fire ni dash), Imp, Ojo/Torreta y Barril en cadena.
-          - Pixel-art 24×24 con contorno oscuro, paredes procedurales 32×32, muro de fuego, viewmodel de escopeta con manos, bombeo, fogonazo y humo.
-          - HUD con SECTOR n/5, DEATH x.x m, combo, estado de escopeta y radar con salida; overlays EXTRACTION/GAME OVER; 8 SFX sintetizados en memoria (sin archivos de audio) y hápticos.
-          - Sin permiso de red, sin anuncios, 100 % offline. Licencia MIT.
+          ### Novedades v0.3
+          - **Muro legible:** 2,5 s de gracia inicial, velocidad 0,55→0,95 celdas/s, empuje de 1,0 celda por baja y paleta roja/naranja con chispas crema escasas.
+          - **HUD y radar:** ETA en segundos (\`FUEGO x.x s\`), barra referida a 6 s, aviso crítico solo por debajo de 1,5 s, línea roja del muro en el radar y banner diegético de 1,2 s en el primer sector.
+          - **Arma:** 5 perdigones × 6 de daño con dispersión −4°…+4°, cadencia 300 ms, bombeo y retroceso más ágiles, sin munición. FIRE mantenido dispara en automático; soltar para.
+          - **Entrada:** deadzone radial de 0,15 con reescalado y buffer de FIRE de 120 ms; sin auto-fire al soltar.
+          - **Legibilidad de combate:** el Imp telegrafía 250 ms su primer golpe; las explosiones respetan línea de visión y no atraviesan columnas; el hit marker crece con los perdigones que impactan.
+          - **Audio/háptico:** 9 SFX sintetizados en memoria (nuevo aviso de proximidad del muro, como máximo cada 500 ms cuando la ETA es crítica).
+          - Núcleo determinista en Rust, 5 sectores autorados, extracción, rangos D–S y récord local. Sin permiso de red, sin anuncios, 100 % offline. Licencia MIT.
 
           ### Verificación
-          - 79 tests Rust + 39 tests Kotlin, Clippy y lint sin warnings; 60 fps medidos en Xiaomi 2312CRNCCL (Android 16).
+          - 90 tests Rust + 51 tests Kotlin, Clippy y lint sin warnings; 60 fps medidos en Xiaomi 2312CRNCCL (Android 16).
           - Métricas completas: https://github.com/miravosqueinteresante/outrun-death/blob/main/docs/metrics.md
 
           Landing: https://miravosqueinteresante.github.io/outrun-death/
@@ -178,5 +180,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${APK_ASSET}#${APK_ASSET}" --clobber
           else
-            gh release create "$TAG" "${APK_ASSET}#${APK_ASSET}" --title "Outrun Death ${TAG} — Fuga con muro de muerte" --notes-file "$RUNNER_TEMP/release-notes.md"
+            gh release create "$TAG" "${APK_ASSET}#${APK_ASSET}" --title "Outrun Death ${TAG} — Fuga armada legible" --notes-file "$RUNNER_TEMP/release-notes.md"
           fi

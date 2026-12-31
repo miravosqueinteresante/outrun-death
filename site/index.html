@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Outrun Death — FPS de fuga para Android</title>
-  <meta name="description" content="Outrun Death: FPS retro de fuga para Android. Cinco sectores hasta la extracción mientras un muro de fuego te persigue. Escopeta manual, pixel-art 24×24 y 60 FPS. APK de 0,66 MB, 100 % offline y sin anuncios.">
+  <meta name="description" content="Outrun Death: FPS retro de fuga para Android. Cinco sectores hasta la extracción mientras un muro de fuego te persigue. Arma de asalto de 5 perdigones, ETA del muro, pixel-art 24×24 y 60 FPS. APK de 0,66 MB, 100 % offline y sin anuncios.">
   <meta name="theme-color" content="#0a0a0e">
   <link rel="canonical" href="https://miravosqueinteresante.github.io/outrun-death/">
   <meta property="og:title" content="Outrun Death — FPS de fuga para Android">
-  <meta property="og:description" content="Corre hacia la extracción: la sangre compra distancia. FPS de fuga con núcleo Rust, 60 FPS y APK de 0,66 MB.">
+  <meta property="og:description" content="Corre hacia la extracción: la sangre compra distancia. FPS de fuga con núcleo Rust, arma de asalto de 5 perdigones, muro legible con ETA y APK de 0,66 MB.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://miravosqueinteresante.github.io/outrun-death/">
   <meta property="og:image" content="https://miravosqueinteresante.github.io/outrun-death/assets/screenshot-play.png">
@@ -44,7 +44,7 @@
           <img class="wordmark" src="assets/wordmark.svg" width="420" height="208" alt="">
         </h1>
         <p class="tagline">Corre más rápido que la muerte.</p>
-        <p class="lede">FPS retro estilo arcade de los 90: cruza 5 sectores hasta la extracción mientras un muro de fuego avanza detrás de ti. Cada baja lo empuja hacia atrás. Escopeta manual, pixel-art 24×24 y raycasting a 60 FPS. Todo en un APK de menos de 1 MB.</p>
+        <p class="lede">FPS retro estilo arcade de los 90: cruza 5 sectores hasta la extracción mientras un muro de fuego avanza detrás de ti. Cada baja lo empuja hacia atrás y el HUD te dice cuántos segundos te quedan. Arma de asalto de 5 perdigones, pixel-art 24×24 y raycasting a 60 FPS. Todo en un APK de menos de 1 MB.</p>
         <div class="cta-row">
           <a class="btn btn-primary btn-big" href="https://github.com/miravosqueinteresante/outrun-death/releases/latest/download/outrun-death.apk">
             <span aria-hidden="true">▼</span> Descargar APK <span class="btn-meta">0,66 MB</span>
@@ -56,12 +56,12 @@
           <li>ARM 64 / 32 bits</li>
           <li>Sin anuncios</li>
           <li>Sin permiso de red</li>
-          <li>v0.2.0 · Fuga con muro de muerte</li>
+          <li>v0.3.0 · Fuga armada legible</li>
         </ul>
       </div>
       <figure class="hero-shot reveal">
         <div class="crt">
-          <img src="assets/screenshot-play.png" width="1640" height="720" alt="Captura del juego: sector 1, barril explosivo naranja, Imp rojo, compuerta de salida verde, HUD con SECTOR 1/5, DEATH 1.2 m, COMBO x1, SCORE 000000, radar con rombo de salida, escopeta con guantes y botón FIRE.">
+          <img src="assets/screenshot-play.png" width="1650" height="720" alt="Captura del juego: inicio del sector 1 con el banner CORRE → LLEGA A LA SALIDA, dos Imp y un barril delante, HUD con SECTOR 1/5, FUEGO 5.1 s y barra de ETA, radar con línea roja del muro y rombo de salida, arma de asalto y botón FIRE.">
         </div>
         <figcaption>Captura real · Xiaomi 2312CRNCCL · Android 16 · 60 fps</figcaption>
       </figure>
@@ -69,8 +69,8 @@
 
     <div class="ticker" aria-hidden="true">
       <div class="ticker-track">
-        <span>Sangre = Combo</span><span>✦</span><span>60 FPS</span><span>✦</span><span>Raycasting DDA 320×180</span><span>✦</span><span>APK 0,66 MB</span><span>✦</span><span>Muro de muerte</span><span>✦</span><span>Audio sintetizado</span><span>✦</span>
-        <span>Sangre = Combo</span><span>✦</span><span>60 FPS</span><span>✦</span><span>Raycasting DDA 320×180</span><span>✦</span><span>APK 0,66 MB</span><span>✦</span><span>Muro de muerte</span><span>✦</span><span>Audio sintetizado</span><span>✦</span>
+        <span>Sangre = Combo</span><span>✦</span><span>60 FPS</span><span>✦</span><span>Raycasting DDA 320×180</span><span>✦</span><span>APK 0,66 MB</span><span>✦</span><span>Muro con ETA</span><span>✦</span><span>Audio sintetizado</span><span>✦</span>
+        <span>Sangre = Combo</span><span>✦</span><span>60 FPS</span><span>✦</span><span>Raycasting DDA 320×180</span><span>✦</span><span>APK 0,66 MB</span><span>✦</span><span>Muro con ETA</span><span>✦</span><span>Audio sintetizado</span><span>✦</span>
       </div>
     </div>
 
@@ -78,13 +78,13 @@
       <header class="section-head reveal">
         <p class="kicker">01 / Controles</p>
         <h2>Se juega con dos pulgares.<br>La escopeta hace el resto.</h2>
-        <p class="section-lede">Cinco sectores en línea recta desde la entrada hasta la compuerta de extracción. Detrás, un muro de fuego avanza sin pausa: cada baja lo empuja hacia atrás.</p>
+        <p class="section-lede">Cinco sectores en línea recta desde la entrada hasta la compuerta de extracción. Detrás, un muro de fuego avanza sin pausa tras 2,5 s de gracia: cada baja lo empuja una celda hacia atrás y el HUD te marca la cuenta atrás.</p>
       </header>
       <ol class="steps">
         <li class="step reveal">
           <span class="step-num">01</span>
           <h3>Muévete</h3>
-          <p>Joystick flotante en la mitad izquierda: apoya el dedo donde quieras y arrastra para avanzar y hacer <em>strafe</em> entre barriles y columnas de peligro.</p>
+          <p>Joystick flotante en la mitad izquierda con zona muerta de 0,15: apoya el dedo donde quieras y arrastra para avanzar y hacer <em>strafe</em> entre barriles y columnas de peligro.</p>
         </li>
         <li class="step reveal">
           <span class="step-num">02</span>
@@ -94,17 +94,17 @@
         <li class="step reveal">
           <span class="step-num">03</span>
           <h3>Dispara</h3>
-          <p>Botón <strong>FIRE</strong> abajo a la derecha: mantén pulsado para disparar y suelta para parar. Cinco perdigones en cono y 600 ms de bombeo; el arco del botón marca la recarga.</p>
+          <p>Botón <strong>FIRE</strong> abajo a la derecha: mantén pulsado para disparar en automático cada 300 ms y suelta para parar. Cinco perdigones por disparo; el arco del botón marca la recarga y un buffer de 120 ms perdona el último toque.</p>
         </li>
         <li class="step reveal">
           <span class="step-num">04</span>
           <h3>Huye o cobra</h3>
-          <p>Llega a la compuerta verde de cada sector para pasar al siguiente y extraer tras el quinto. El <strong>muro de muerte</strong> que avanza detrás retrocede 0,75 celdas con cada baja: quedarse a matar da puntos y tiempo, correr da seguridad.</p>
+          <p>Llega a la compuerta verde de cada sector para pasar al siguiente y extraer tras el quinto. El <strong>muro de muerte</strong> avanza a 0,55–0,95 celdas/s y retrocede 1,0 celda con cada baja: el HUD <code>FUEGO</code> y la línea roja del radar te dicen cuánto margen queda. Quedarse a matar da puntos y tiempo; correr da seguridad.</p>
         </li>
       </ol>
       <aside class="tip reveal">
         <span class="tip-label">Regla de oro</span>
-        <p>La sangre compra distancia. Encadenar bajas sube el combo; pasar 3 segundos sin matar lo borra. Quedarse quieto con el muro encima mata.</p>
+        <p>La sangre compra distancia. Encadenar bajas sube el combo; pasar 3 segundos sin matar lo borra. Si el <code>FUEGO</code> baja de 1,5 s, el aviso crítico y el pulso háptico te avisan: muévete o dispara.</p>
       </aside>
     </section>
 
@@ -124,8 +124,8 @@
               <p class="entity-tag tag-red">Perseguidor</p>
             </div>
           </div>
-          <p>Corre en línea recta hacia ti y golpea al contacto. Si te alcanza, te habrá quitado un buen mordisco antes de que reacciones.</p>
-          <p class="entity-stats">30 HP · 2,3 celdas/s · golpe 12</p>
+          <p>Corre en línea recta hacia ti y telegrafía 250 ms su primer golpe antes de atacar. Si te alcanza, te habrá quitado un buen mordisco antes de que reacciones.</p>
+          <p class="entity-stats">30 HP · 2,3 celdas/s · golpe 12 · telegrafía 250 ms</p>
         </article>
         <article class="entity reveal">
           <div class="entity-top">
@@ -146,7 +146,7 @@
               <p class="entity-tag tag-orange">Explosivo</p>
             </div>
           </div>
-          <p>Un disparo lo detona en área (radio 2,5 celdas) y daña a todo lo que pille cerca. Los barriles cercanos se encadenan.</p>
+          <p>Un disparo lo detona en área (radio 2,5 celdas) y daña a todo lo que pille cerca, siempre que haya línea de visión: una columna o pared entre medias bloquea la onda. Los barriles cercanos se encadenan.</p>
           <p class="entity-stats">10 HP · radio 2,5 · hasta 45 de daño</p>
         </article>
       </div>
@@ -162,7 +162,7 @@
         </div>
         <div class="mechanic reveal">
           <h3><span class="m-dot dot-red" aria-hidden="true"></span>Muro de muerte</h3>
-          <p>Una cortina de fuego avanza detrás de ti y se acelera en cada sector (0,65 → 0,97 celdas/s). Cada baja la empuja 0,75 celdas atrás. Si te alcanza, ardes.</p>
+          <p>Una cortina de fuego avanza detrás de ti tras 2,5 s de gracia y se acelera en cada sector (0,55 → 0,95 celdas/s). Cada baja la empuja 1,0 celda atrás. El HUD <code>FUEGO x.x s</code>, su barra y la línea roja del radar te dan el margen exacto; por debajo de 1,5 s avisa en rojo, con sonido y háptico. Si te alcanza, ardes.</p>
         </div>
         <div class="mechanic reveal">
           <h3><span class="m-dot dot-ink" aria-hidden="true"></span>Extracción y rango</h3>
@@ -172,9 +172,9 @@
 
       <figure class="wide-shot reveal">
         <div class="crt">
-          <img src="assets/screenshot-action.png" width="1640" height="720" alt="Captura del juego disparando la escopeta: fogonazo en capas en la boca de los cañones, botón FIRE naranja pulsado con arco de bombeo, IMP y orbe verde delante, marcador SHELLS PUMPING y SCORE 000075.">
+          <img src="assets/screenshot-action.png" width="1650" height="720" alt="Captura del juego disparando el arma de asalto: fogonazo en la boca de los cañones, botón FIRE naranja pulsado con arco de recarga, Imp y orbe verde delante, HUD con FUEGO 7.9 s, COMBO x2, SCORE 000250 y SHELLS PUMPING.">
         </div>
-        <figcaption>Fogonazo, bombeo y orbe: la sangre empuja el muro hacia atrás.</figcaption>
+        <figcaption>Fogonazo, recarga y orbe: la sangre empuja el muro hacia atrás.</figcaption>
       </figure>
     </section>
 
@@ -185,27 +185,27 @@
           <h2>Motor propio,<br>sin motores.</h2>
           <p class="section-lede">Nada de Unity ni Unreal: un núcleo determinista en Rust hace la simulación y el raycasting a un framebuffer de 320×180; Kotlin solo lo presenta, dibuja el HUD y recoge el input.</p>
           <ul class="stack">
-            <li><span>Núcleo</span> Rust · 5 sectores autorados, muro de muerte, DDA, entidades, combo y eventos.</li>
-            <li><span>Render</span> Canvas acelerado por hardware, blit <em>nearest-neighbor</em> y sprites 24×24 con contorno.</li>
-            <li><span>Puente</span> JNI mínima: buffers RGBA, <code>IntArray</code> de estado y <code>FloatArray</code> de radar.</li>
-            <li><span>Audio</span> 8 SFX en PCM16 sintetizados en memoria con <code>AudioTrack</code>. Cero archivos.</li>
-            <li><span>Hápticos</span> <code>VibrationEffect</code> en disparo, daño, explosión, extracción y game over.</li>
+            <li><span>Núcleo</span> Rust · 5 sectores autorados, muro de muerte con gracia/ETA, DDA, entidades, explosiones con línea de visión, combo y eventos.</li>
+            <li><span>Render</span> Canvas acelerado por hardware, blit <em>nearest-neighbor</em>, sprites 24×24 con contorno y muro rojo/naranja legible.</li>
+            <li><span>Puente</span> JNI mínima: buffers RGBA, <code>IntArray</code> de estado de 21 enteros y <code>FloatArray</code> de radar.</li>
+            <li><span>Audio</span> 9 SFX en PCM16 sintetizados en memoria con <code>AudioTrack</code> (incluye aviso de proximidad del muro). Cero archivos.</li>
+            <li><span>Hápticos</span> <code>VibrationEffect</code> en disparo, daño, explosión, extracción, game over y aviso del muro.</li>
           </ul>
         </div>
         <div class="eng-side reveal">
           <dl class="metrics">
             <div><dt>APK release</dt><dd>0,66 <small>MB</small></dd></div>
             <div><dt>FPS medidos</dt><dd>60,0 <small>fps</small></dd></div>
-            <div><dt>Rust por frame</dt><dd>1,3–4,4 <small>ms</small></dd></div>
+            <div><dt>Rust por frame</dt><dd>1,6–6,6 <small>ms</small></dd></div>
             <div><dt>Archivos de audio</dt><dd>0</dd></div>
-            <div><dt>Tests</dt><dd>79 + 39</dd></div>
+            <div><dt>Tests</dt><dd>90 + 51</dd></div>
             <div><dt>Permisos</dt><dd>1 <small>VIBRATE</small></dd></div>
           </dl>
           <pre class="terminal" aria-label="Comandos y resultados de build"><span class="t-prompt">$</span> cargo test --manifest-path core/Cargo.toml
-test result: ok. 79 passed; 0 failed
+test result: ok. 90 passed; 0 failed
 
 <span class="t-prompt">$</span> ./gradlew :app:assembleRelease
-app-release-unsigned.apk  657.998 bytes
+app-release-unsigned.apk  658.958 bytes
 
 <span class="t-prompt">$</span> adb install outrun-death.apk
 Success · 60 fps en Xiaomi 2312CRNCCL</pre>
@@ -222,13 +222,19 @@ Success · 60 fps en Xiaomi 2312CRNCCL</pre>
       <div class="gallery">
         <figure class="reveal">
           <div class="crt">
-            <img src="assets/screenshot-play.png" width="1640" height="720" alt="Partida en curso: HUD superior con SECTOR 1/5, DEATH 1.2 m y barra de peligro, COMBO x1 y SCORE 000000, radar circular con rombo de salida, escopeta con manos y botón FIRE.">
+            <img src="assets/screenshot-wall.png" width="1650" height="720" alt="Muro de fuego rojo y naranja a pantalla completa con chispas crema, HUD con FUEGO 1.7 s y barra de ETA, radar con la línea roja del muro detrás del jugador, arma de asalto y HP 88 %.">
           </div>
-          <figcaption>Sector 1: la compuerta verde al fondo marca la salida.</figcaption>
+          <figcaption>El muro legible: rojo/naranja con la ETA y la línea roja en el radar.</figcaption>
         </figure>
         <figure class="reveal">
           <div class="crt">
-            <img src="assets/screenshot-over.png" width="1640" height="720" alt="Pantalla de GAME OVER con la causa BURNED, SECTOR 1/5, SCORE, TIME, KILLS, RANK D, BEST con NEW BEST y el aviso TAP TO RESTART.">
+            <img src="assets/screenshot-critical.png" width="1650" height="720" alt="Estado crítico: HUD rojo con FUEGO 1.1 s y barra de ETA casi vacía, el muro de fuego muy cerca llenando la pantalla y el aviso háptico de proximidad.">
+          </div>
+          <figcaption>Menos de 1,5 s: HUD crítico, aviso sonoro y pulso háptico.</figcaption>
+        </figure>
+        <figure class="reveal">
+          <div class="crt">
+            <img src="assets/screenshot-over.png" width="1650" height="720" alt="Pantalla de GAME OVER con la causa BURNED, SECTOR 1/5, SCORE 000350, TIME 0:11.5, KILLS 3, RANK D, BEST 000350 con NEW BEST y el aviso TAP TO RESTART.">
           </div>
           <figcaption>GAME OVER: el muro quemó al jugador; toca para reiniciar al instante.</figcaption>
         </figure>
@@ -247,7 +253,7 @@ Success · 60 fps en Xiaomi 2312CRNCCL</pre>
             </a>
             <a class="btn btn-ghost" href="https://github.com/miravosqueinteresante/outrun-death/releases">Ver releases <span aria-hidden="true">→</span></a>
           </div>
-          <p class="fineprint">v0.2.0 · «Fuga con muro de muerte» · APK firmado con clave de desarrollo.</p>
+          <p class="fineprint">v0.3.0 · «Fuga armada legible» · APK firmado con clave de desarrollo.</p>
         </div>
         <aside class="req" aria-label="Requisitos">
           <h3>Requisitos</h3>
@@ -265,7 +271,7 @@ Success · 60 fps en Xiaomi 2312CRNCCL</pre>
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <p class="footer-brand">Outrun Death <span>· v0.2.0 · Fuga con muro de muerte</span></p>
+      <p class="footer-brand">Outrun Death <span>· v0.3.0 · Fuga armada legible</span></p>
       <nav class="footer-nav" aria-label="Enlaces del proyecto">
         <a href="https://github.com/miravosqueinteresante/outrun-death">GitHub</a>
         <a href="https://github.com/miravosqueinteresante/outrun-death/releases">Releases</a>
