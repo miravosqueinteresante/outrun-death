@@ -10,7 +10,7 @@ Build Rust: `--release` con `opt-level = "z"`, `lto = true`, `codegen-units = 1`
 | Artefacto | Bytes | Tamaño |
 |---|---:|---:|
 | `app-release-unsigned.apk` (R8, 2 ABIs) | 658 958 | **0,66 MB** |
-| `app-debug.apk` (publicado en `v0.3.0`) | 1 548 288 | 1,48 MB |
+| `outrun-death.apk` publicado en `v0.3.0` (debug CI) | 1 548 224 | 1,48 MB |
 | `liboutrun_core.so` arm64-v8a | 357 752 | ~349 KB |
 | `liboutrun_core.so` armeabi-v7a | 247 136 | ~241 KB |
 
@@ -73,7 +73,7 @@ Presupuesto a 60 fps: 16,6 ms. El hilo de render corre a prioridad `THREAD_PRIOR
 | Asset estable | `outrun-death.apk` |
 | Firma de `v0.3.0` | Fallback debug (sin secretos de firma configurados); nota visible en la Release |
 | Workflow de release | `android-release.yml`: Rust tests+clippy, cargo-ndk (2 ABIs), Gradle tests+lint, verificación < 5 MB y `.so`, publicación |
-| Verificación del APK descargado | Descarga de la URL estable, `adb install` en Xiaomi 2312CRNCCL, logcat `core v0.3.0` y `9/9` pistas, 60 fps, ETA/muro/radar, GAME OVER y reinicio con toque |
+| Verificación del APK descargado | Descargado de la URL estable `v0.3.0` (1 548 224 B, SHA-256 `9dcca82e3434ab3923a0996fa2b6314ded36725a7061e22451444179c5840fec`) → `adb install` en Xiaomi 2312CRNCCL → logcat `core v0.3.0`, `audio synth listo: 9/9`, 59,8–60,4 fps tras el arranque, `versionName=0.3.0` / `versionCode=3`, GAME OVER a `t=6,0 s` |
 
 El APK release firmado con keystore propio (~0,66 MB con R8) se publicará cuando se configuren los 4 secretos `OUTRUN_KEYSTORE_BASE64`, `OUTRUN_KEYSTORE_PASSWORD`, `OUTRUN_KEY_ALIAS` y `OUTRUN_KEY_PASSWORD` (ver README → CI y release).
 
