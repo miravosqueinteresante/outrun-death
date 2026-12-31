@@ -8,33 +8,38 @@ class WeaponRendererTest {
 
     @Test
     fun recoilOffsetIsZeroWithoutRecoilAndClamped() {
+        assertEquals(120f, WeaponRenderer.SHOT_RECOIL_MS, 1e-4f)
         assertEquals(0f, WeaponRenderer.recoilOffsetPx(0, 720f), 1e-4f)
         assertEquals(0f, WeaponRenderer.recoilOffsetPx(-10, 720f), 1e-4f)
         // Retroceso máximo: 7.5% de la altura.
-        assertEquals(54f, WeaponRenderer.recoilOffsetPx(170, 720f), 1e-3f)
+        assertEquals(54f, WeaponRenderer.recoilOffsetPx(120, 720f), 1e-3f)
         // Se satura por encima de la duración máxima.
+        assertEquals(54f, WeaponRenderer.recoilOffsetPx(170, 720f), 1e-3f)
         assertEquals(54f, WeaponRenderer.recoilOffsetPx(999, 720f), 1e-3f)
         // Mitad del retroceso → mitad del desplazamiento.
-        assertEquals(27f, WeaponRenderer.recoilOffsetPx(85, 720f), 1e-2f)
+        assertEquals(27f, WeaponRenderer.recoilOffsetPx(60, 720f), 1e-2f)
     }
 
     @Test
-    fun pumpStartsAndEndsAtRestWithFullTravelInBetween() {
+    fun pumpMatchesThreeHundredMsCooldown() {
+        assertEquals(300, WeaponRenderer.SHOTGUN_COOLDOWN_MS)
         // En reposo (sin cooldown) o recién disparado, la bomba está arriba.
         assertEquals(0f, WeaponRenderer.pumpOffsetPx(0, 1000f), 1e-4f)
         assertEquals(0f, WeaponRenderer.pumpOffsetPx(-10, 1000f), 1e-4f)
-        assertEquals(0f, WeaponRenderer.pumpOffsetPx(600, 1000f), 1e-4f)
+        assertEquals(0f, WeaponRenderer.pumpOffsetPx(300, 1000f), 1e-4f)
         assertEquals(0f, WeaponRenderer.pumpOffsetPx(9999, 1000f), 1e-4f)
-        // Los primeros 140 ms tras disparar son de retroceso, sin bombeo aún.
-        assertEquals(0f, WeaponRenderer.pumpOffsetPx(600 - 100, 1000f), 1e-4f)
-        // A mitad de bajada (240 ms): 50% del recorrido.
-        assertEquals(42.5f, WeaponRenderer.pumpOffsetPx(600 - 240, 1000f), 1e-2f)
-        // Fondo de la corredera a los 340 ms: 8,5% de la altura.
-        assertEquals(85f, WeaponRenderer.pumpOffsetPx(600 - 340, 1000f), 1e-2f)
-        // A mitad de subida (455 ms): de nuevo 50%.
-        assertEquals(42.5f, WeaponRenderer.pumpOffsetPx(600 - 455, 1000f), 1e-2f)
-        // Al final del bombeo (590 ms) ya está arriba.
-        assertEquals(0f, WeaponRenderer.pumpOffsetPx(600 - 590, 1000f), 1e-4f)
+        // Los primeros 70 ms tras disparar son de retroceso, sin bombeo aún.
+        assertEquals(0f, WeaponRenderer.pumpOffsetPx(300 - 70, 1000f), 1e-4f)
+        assertEquals(0f, WeaponRenderer.pumpOffsetPx(300 - 50, 1000f), 1e-4f)
+        // A mitad de bajada (age 120 ms): 50% del recorrido.
+        assertEquals(42.5f, WeaponRenderer.pumpOffsetPx(300 - 120, 1000f), 1e-2f)
+        // Fondo de la corredera a los 170 ms: 8,5% de la altura.
+        assertEquals(85f, WeaponRenderer.pumpOffsetPx(300 - 170, 1000f), 1e-2f)
+        // A mitad de subida (age 230 ms): de nuevo 50%.
+        assertEquals(42.5f, WeaponRenderer.pumpOffsetPx(300 - 230, 1000f), 1e-2f)
+        // Al final del bombeo (age 290 ms) ya está arriba.
+        assertEquals(0f, WeaponRenderer.pumpOffsetPx(300 - 290, 1000f), 1e-4f)
+        assertEquals(0f, WeaponRenderer.pumpOffsetPx(300 - 295, 1000f), 1e-4f)
     }
 
     @Test
@@ -56,11 +61,25 @@ class WeaponRendererTest {
     }
 
     @Test
-    fun wallDangerAlphaRisesOnlyWithinDangerRadius() {
-        assertEquals(70, WeaponRenderer.wallDangerAlpha(0))
-        assertEquals(70, WeaponRenderer.wallDangerAlpha(-10))
-        assertEquals(35, WeaponRenderer.wallDangerAlpha(125))
-        assertEquals(0, WeaponRenderer.wallDangerAlpha(250))
-        assertEquals(0, WeaponRenderer.wallDangerAlpha(800))
+    fun wallDangerAlphaUsesEtaBelowOnePointFiveSeconds() {
+        assertEquals(90, WeaponRenderer.wallDangerAlpha(0))
+        assertEquals(90, WeaponRenderer.wallDangerAlpha(-10))
+        assertEquals(45, WeaponRenderer.wallDangerAlpha(750))
+        assertEquals(0, WeaponRenderer.wallDangerAlpha(1500))
+        assertEquals(0, WeaponRenderer.wallDangerAlpha(6000))
+        // En el spawn de S1 (ETA ~6 s) no hay tinte rojo permanente.
+        assertEquals(0, WeaponRenderer.wallDangerAlpha(6045))
+    }
+
+    @Test
+    fun hitMarkerScaleGrowsWithPellets() {
+        assertEquals(1f, WeaponRenderer.hitMarkerScale(0), 1e-4f)
+        assertEquals(1f, WeaponRenderer.hitMarkerScale(1), 1e-4f)
+        assertEquals(1.2f, WeaponRenderer.hitMarkerScale(3), 1e-4f)
+        assertEquals(1.4f, WeaponRenderer.hitMarkerScale(5), 1e-4f)
+        assertEquals(1.4f, WeaponRenderer.hitMarkerScale(9), 1e-4f)
+        assertTrue(
+            WeaponRenderer.hitMarkerScale(5) > WeaponRenderer.hitMarkerScale(1),
+        )
     }
 }

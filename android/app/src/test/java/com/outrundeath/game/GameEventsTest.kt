@@ -1,6 +1,7 @@
 package com.outrundeath.game
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GameEventsTest {
@@ -15,7 +16,8 @@ class GameEventsTest {
         assertEquals(6, GameEvents.SECTOR_CLEAR)
         assertEquals(7, GameEvents.GAME_OVER)
         assertEquals(8, GameEvents.EXTRACT)
-        assertEquals(8, GameEvents.COUNT)
+        assertEquals(9, GameEvents.WALL_WARN)
+        assertEquals(9, GameEvents.COUNT)
     }
 
     @Test
@@ -28,6 +30,7 @@ class GameEventsTest {
         assertEquals(SfxGen.SECTOR_CLEAR, GameEvents.soundFor(GameEvents.SECTOR_CLEAR))
         assertEquals(SfxGen.GAME_OVER, GameEvents.soundFor(GameEvents.GAME_OVER))
         assertEquals(SfxGen.EXTRACT, GameEvents.soundFor(GameEvents.EXTRACT))
+        assertEquals(SfxGen.WALL_WARN, GameEvents.soundFor(GameEvents.WALL_WARN))
         assertEquals(-1, GameEvents.soundFor(0))
         assertEquals(-1, GameEvents.soundFor(99))
 
@@ -36,7 +39,7 @@ class GameEventsTest {
     }
 
     @Test
-    fun hapticsOnlyForImpactAndRunEndEvents() {
+    fun hapticsOnlyForImpactRunEndAndWallWarningEvents() {
         assertEquals(10L, GameEvents.hapticMs(GameEvents.SHOT))
         assertEquals(0L, GameEvents.hapticMs(GameEvents.HIT))
         assertEquals(24L, GameEvents.hapticMs(GameEvents.EXPLOSION))
@@ -45,6 +48,8 @@ class GameEventsTest {
         assertEquals(0L, GameEvents.hapticMs(GameEvents.SECTOR_CLEAR))
         assertEquals(60L, GameEvents.hapticMs(GameEvents.GAME_OVER))
         assertEquals(40L, GameEvents.hapticMs(GameEvents.EXTRACT))
+        assertEquals(18L, GameEvents.hapticMs(GameEvents.WALL_WARN))
+        assertTrue(GameEvents.hapticMs(GameEvents.WALL_WARN) > 0L)
         assertEquals(0L, GameEvents.hapticMs(0))
     }
 }

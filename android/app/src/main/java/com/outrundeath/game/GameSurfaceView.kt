@@ -26,11 +26,13 @@ import kotlin.math.roundToInt
  * Kotlin lo copia a un [Bitmap] (sin alocaciones por frame) y lo escala
  * nearest-neighbor en el [Canvas] de la superficie, preservando 16:9.
  *
- * Controles v0.2:
- * - Mitad izquierda: joystick flotante (movimiento + strafe).
- * - Botón inferior derecho `FIRE`: mantener pulsado dispara; soltar deja de disparar
- *   (sin auto-fire). Arrastrar ese mismo dedo mientras se mantiene FIRE gira la cámara
+ * Controles v0.3:
+ * - Mitad izquierda: joystick flotante (movimiento + strafe) con deadzone radial 0,15.
+ * - Botón inferior derecho `FIRE`: mantener pulsado dispara en automático cada 300 ms;
+ *   soltar deja de disparar (sin auto-fire), con buffer de 120 ms si se suelta cerca de
+ *   estar listo. Arrastrar ese mismo dedo mientras se mantiene FIRE gira la cámara
  *   (fire-and-drag); un swipe en la mitad derecha o un tercer dedo también giran.
+ * - Pulso sonoro/háptico `WALL_WARN` (evento 9) como máximo cada 500 ms si ETA < 1,5 s.
  * - Al terminar la run (extracción o derrota), cualquier toque reinicia en el
  *   siguiente frame con semilla nueva (el reinicio se ejecuta en el hilo de render,
  *   dueño del `ByteBuffer` nativo).
@@ -214,6 +216,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             var sumCopyMs = 0.0
             var sumDrawMs = 0.0
             var worstFrameMs = 0f
+            var lastWallWarnNs = 0L
 
             while (running) {
                 if (restartRequested) {
@@ -232,6 +235,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                     runEnded = false
                     runSubmitted = false
                     newBest = false
+                    lastWallWarnNs = 0L
                     Log.i(TAG, "run restarted seed=$seed")
                 }
 
@@ -240,7 +244,8 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 lastNs = now
 
                 val t0 = System.nanoTime()
-                inputState.consume(frameInput)
+                // El cooldown del snapshot anterior alimenta el buffer de FIRE.
+                inputState.consume(frameInput, stateArray[StateIndex.FIRE_COOLDOWN_MS])
                 GameBridge.nativeUpdate(
                     frameInput.moveX,
                     frameInput.moveY,
@@ -265,6 +270,14 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                     if (score > bestScore) bestScore = score
                 }
                 for (i in 0 until eventCount) feedback.post(eventBuffer[i])
+                // Pulso de proximidad del muro: como máximo uno cada 500 ms con ETA < 1,5 s.
+                if (!ended &&
+                    stateArray[StateIndex.WALL_ETA_MS] < HudRenderer.WALL_CRITICAL_ETA_MS &&
+                    now - lastWallWarnNs >= WALL_WARN_INTERVAL_NS
+                ) {
+                    lastWallWarnNs = now
+                    feedback.post(GameEvents.WALL_WARN)
+                }
                 val afterNative = System.nanoTime()
                 val canvas = lockCanvasSafely(holder)
                 if (canvas != null) {
@@ -290,7 +303,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                         String.format(
                             Locale.US,
                             "fps=%.1f avg=%.2fms (rust=%.2fms copy=%.2fms draw=%.2fms) worst=%.2fms " +
-                                "| sector=%d score=%d hp=%d kills=%d wall=%.1f t=%.1fs",
+                                "| sector=%d score=%d hp=%d kills=%d wall=%.1f eta=%.1fs t=%.1fs",
                             fpsFrames / seconds,
                             sumFrameMs / fpsFrames,
                             sumRustMs / fpsFrames,
@@ -302,6 +315,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                             stateArray[StateIndex.HP],
                             stateArray[StateIndex.KILLS],
                             stateArray[StateIndex.WALL_DIST_X100] / 100f,
+                            stateArray[StateIndex.WALL_ETA_MS] / 1000f,
                             stateArray[StateIndex.ELAPSED_DS] / 10f,
                         ),
                     )
@@ -387,6 +401,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 ch * RADAR_CY_FRACTION,
                 ch * RADAR_RADIUS_FRACTION,
                 ch.toFloat(),
+                state[StateIndex.WALL_DIST_X100],
             )
         }
         hud.draw(canvas, state, bestScore, newBest)
@@ -585,8 +600,11 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         private const val SEED = 0xD3A7
         private const val TAG = "OutrunDeath"
 
+        /** Intervalo mínimo (ns) entre pulsos de proximidad del muro. */
+        private const val WALL_WARN_INTERVAL_NS = 500_000_000L
+
         /** Debe coincidir con `SHOTGUN_COOLDOWN_MS` de `core/src/config.rs`. */
-        private const val FIRE_COOLDOWN_MS = 600f
+        private const val FIRE_COOLDOWN_MS = 300f
 
         private const val JOY_RADIUS_FRACTION = 0.14f
         private const val FIRE_RADIUS_FRACTION = 0.11f

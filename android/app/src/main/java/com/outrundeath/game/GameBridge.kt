@@ -4,10 +4,10 @@ import java.nio.ByteBuffer
 
 /**
  * Layout del snapshot de estado que escribe `GameBridge.nativeState(out)`.
- * Debe coincidir con `Session::hud_state` en `core/src/ffi.rs` (contrato v0.2, 18 ints).
+ * Debe coincidir con `Session::hud_state` en `core/src/ffi.rs` (contrato v0.3, 21 ints).
  */
 object StateIndex {
-    const val LEN = 18
+    const val LEN = 21
     const val SECTOR = 0
     const val COMBO = 1
     const val COMBO_TIMER_MS = 2
@@ -26,6 +26,9 @@ object StateIndex {
     const val EXIT_DIST_X100 = 15
     const val ELAPSED_DS = 16
     const val DEATH_CAUSE = 17
+    const val WALL_ETA_MS = 18
+    const val WALL_GRACE_MS = 19
+    const val PELLETS_HIT = 20
 }
 
 /** Causa de fin de run en `state[StateIndex.DEATH_CAUSE]`. */

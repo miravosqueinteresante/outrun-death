@@ -11,13 +11,26 @@ class SfxGenTest {
     @Test
     fun allSoundsHaveExpectedCountAndDurations() {
         val all = SfxGen.all()
+        assertEquals(9, SfxGen.COUNT)
         assertEquals(SfxGen.COUNT, all.size)
-        // shot, hit, explosion, hurt, pickup, sectorClear, gameOver, extract
-        val expectedSamples = listOf(110, 55, 380, 170, 140, 300, 520, 560)
+        // shot, hit, explosion, hurt, pickup, sectorClear, gameOver, extract, wallWarn
+        val expectedSamples = listOf(90, 55, 380, 170, 140, 300, 520, 560, 180)
             .map { SfxGen.SAMPLE_RATE * it / 1000 }
         for (i in 0 until SfxGen.COUNT) {
             assertEquals("sound $i", expectedSamples[i], all[i].size)
         }
+    }
+
+    @Test
+    fun shotSfxIsShortenedToNinetyMs() {
+        assertEquals(SfxGen.SAMPLE_RATE * 90 / 1000, SfxGen.shot().size)
+    }
+
+    @Test
+    fun wallWarnHasOwnIndexAndDuration() {
+        assertEquals(8, SfxGen.WALL_WARN)
+        assertEquals(SfxGen.SAMPLE_RATE * 180 / 1000, SfxGen.wallWarn().size)
+        assertTrue(SfxGen.wallWarn().contentEquals(SfxGen.all()[SfxGen.WALL_WARN]))
     }
 
     @Test
@@ -63,6 +76,7 @@ class SfxGenTest {
         val indices = listOf(
             SfxGen.SHOT, SfxGen.HIT, SfxGen.EXPLOSION, SfxGen.HURT,
             SfxGen.PICKUP, SfxGen.SECTOR_CLEAR, SfxGen.GAME_OVER, SfxGen.EXTRACT,
+            SfxGen.WALL_WARN,
         )
         assertEquals(SfxGen.COUNT, indices.toSet().size)
         assertEquals((0 until SfxGen.COUNT).toSet(), indices.toSet())

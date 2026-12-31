@@ -77,10 +77,11 @@ class WeaponRenderer {
         val hitMs = state[StateIndex.HIT_MARKER_MS]
         val hurtMs = state[StateIndex.HURT_FLASH_MS]
         val cooldownMs = state[StateIndex.FIRE_COOLDOWN_MS]
-        val wallDist = state[StateIndex.WALL_DIST_X100]
+        val wallEtaMs = state[StateIndex.WALL_ETA_MS]
+        val pelletsHit = state[StateIndex.PELLETS_HIT]
 
-        // 1) Flash rojo en bordes: daño recibido o muro de muerte peligrosamente cerca.
-        val hurtAlpha = max(hurtEdgeAlpha(hurtMs), wallDangerAlpha(wallDist))
+        // 1) Flash rojo en bordes: daño recibido o muro a menos de 1,5 s de impacto.
+        val hurtAlpha = max(hurtEdgeAlpha(hurtMs), wallDangerAlpha(wallEtaMs))
         if (hurtAlpha > 0) {
             hurtPaint.alpha = hurtAlpha
             val topBottom = h * 0.055f
@@ -109,8 +110,8 @@ class WeaponRenderer {
             drawMuzzleFlash(canvas, muzzleX, muzzleY, h, flashMs)
         }
 
-        // 4) Retícula central + hit marker.
-        drawReticle(canvas, cx, h * 0.5f, h, hitMs)
+        // 4) Retícula central + hit marker (escala con el nº de perdigones que impactaron).
+        drawReticle(canvas, cx, h * 0.5f, h, hitMs, pelletsHit)
     }
 
     // ------------------------------------------------------------------ armas
@@ -410,7 +411,14 @@ class WeaponRenderer {
         }
     }
 
-    private fun drawReticle(canvas: Canvas, cx: Float, cy: Float, h: Float, hitMs: Int) {
+    private fun drawReticle(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        h: Float,
+        hitMs: Int,
+        pelletsHit: Int,
+    ) {
         val gap = h * 0.013f
         val len = h * 0.016f
         reticleShadowPaint.strokeWidth = max(2f, h * 0.0052f)
@@ -421,9 +429,10 @@ class WeaponRenderer {
         canvas.drawCircle(cx, cy, h * 0.0042f, reticleDotPaint)
 
         if (hitMs > 0) {
-            val inner = h * 0.024f
-            val outer = inner + h * 0.030f
-            hitPaint.strokeWidth = h * 0.008f
+            val scale = hitMarkerScale(pelletsHit)
+            val inner = h * 0.024f * scale
+            val outer = inner + h * 0.030f * scale
+            hitPaint.strokeWidth = h * 0.008f * scale
             canvas.drawLine(cx - outer, cy - outer, cx - inner, cy - inner, hitPaint)
             canvas.drawLine(cx + inner, cy - inner, cx + outer, cy - outer, hitPaint)
             canvas.drawLine(cx - outer, cy + outer, cx - inner, cy + inner, hitPaint)
@@ -450,21 +459,24 @@ class WeaponRenderer {
 
     companion object {
         /** Debe coincidir con `SHOT_RECOIL_MS` de `core/src/config.rs`. */
-        const val SHOT_RECOIL_MS = 170f
+        const val SHOT_RECOIL_MS = 120f
 
         /** Debe coincidir con `SHOT_FLASH_MS` de `core/src/config.rs`. */
         const val SHOT_FLASH_MS = 70f
 
         /** Debe coincidir con `SHOTGUN_COOLDOWN_MS` de `core/src/config.rs`. */
-        const val SHOTGUN_COOLDOWN_MS = 600
+        const val SHOTGUN_COOLDOWN_MS = 300
 
         /** Debe coincidir con `HURT_FLASH_MS` de `core/src/config.rs`. */
         const val HURT_FLASH_MS = 130f
 
-        /** Radio (centésimas de celda) por debajo del cual el muro tiñe los bordes. */
-        const val WALL_TINT_DISTANCE_X100 = 250
+        /** ETA (ms) por debajo de la cual el muro tiñe los bordes (espejo de `HudRenderer`). */
+        const val WALL_TINT_ETA_MS = 1500
 
-        private const val SMOKE_LIFE_MS = 480
+        /** Alpha máximo del tinte rojo por muro cercano. */
+        private const val WALL_TINT_MAX_ALPHA = 90
+
+        private const val SMOKE_LIFE_MS = 260
 
         // Geometría del viewmodel en fracciones de la altura de pantalla.
         private const val GUN_ANCHOR_OFFSET = 0.07f
@@ -476,10 +488,10 @@ class WeaponRenderer {
         private const val PUMP_HALF_W_FRACTION = 0.36f
         private const val PUMP_BOTTOM_FRACTION = 1.07f
 
-        // Fases del bombeo dentro de los 600 ms de cooldown.
-        private const val PUMP_START_MS = 140f
-        private const val PUMP_DOWN_MS = 200f
-        private const val PUMP_UP_MS = 230f
+        // Fases del bombeo dentro de los 300 ms de cooldown (70 + 100 + 120 = 290 ms).
+        private const val PUMP_START_MS = 70f
+        private const val PUMP_DOWN_MS = 100f
+        private const val PUMP_UP_MS = 120f
         private const val PUMP_TRAVEL_FRACTION = 0.085f
 
         /** Desplazamiento vertical (px) del arma según el retroceso restante. */
@@ -490,8 +502,8 @@ class WeaponRenderer {
 
         /**
          * Desplazamiento vertical (px) de la bomba/forend durante el cooldown:
-         * 0 al disparar, baja hasta el máximo hacia los 340 ms y vuelve a subir
-         * antes de terminar los 600 ms de bombeo.
+         * 0 al disparar, baja hasta el máximo a los 170 ms y vuelve a subir
+         * antes de terminar los 300 ms de cooldown.
          */
         fun pumpOffsetPx(cooldownMs: Int, heightPx: Float): Float {
             val c = cooldownMs.coerceIn(0, SHOTGUN_COOLDOWN_MS)
@@ -520,11 +532,20 @@ class WeaponRenderer {
             return (frac * 110f).toInt()
         }
 
-        /** Alpha [0..70] del tinte rojo de bordes cuando el muro está a menos de 2,5 celdas. */
-        fun wallDangerAlpha(wallDistX100: Int): Int {
-            if (wallDistX100 >= WALL_TINT_DISTANCE_X100) return 0
-            val frac = 1f - wallDistX100.coerceAtLeast(0) / WALL_TINT_DISTANCE_X100.toFloat()
-            return (frac * 70f).toInt()
+        /** Alpha [0..90] del tinte rojo de bordes cuando ETA < 1,5 s (0 en el spawn). */
+        fun wallDangerAlpha(etaMs: Int): Int {
+            if (etaMs >= WALL_TINT_ETA_MS) return 0
+            val frac = 1f - etaMs.coerceAtLeast(0) / WALL_TINT_ETA_MS.toFloat()
+            return (frac * WALL_TINT_MAX_ALPHA).toInt()
+        }
+
+        /**
+         * Escala del hit marker según perdigones que impactaron (1..5):
+         * 1 → 1.0, 3 → 1.2, 5 → 1.4. Sin impactos se queda en 1.0.
+         */
+        fun hitMarkerScale(pelletsHit: Int): Float {
+            val p = pelletsHit.coerceIn(1, 5)
+            return 1f + 0.1f * (p - 1)
         }
     }
 }

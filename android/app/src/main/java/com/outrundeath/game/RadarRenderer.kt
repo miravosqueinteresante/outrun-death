@@ -10,11 +10,14 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Minimapa radar circular (abajo, a la izquierda del arma para no tapar la escopeta):
  * - Jugador en el centro: triángulo verde apuntando hacia arriba (= hacia donde mira).
  * - Enemigos (Imp/Ojo) en rojo, barriles en naranja, orbes en verde claro.
+ * - Muro de muerte: línea roja en su `x` (derivada de `WALL_DIST_X100`), como cuerda
+ *   del disco; queda arriba si está delante y abajo si persigue por detrás.
  * - Salida (kind 4): rombo verde con borde ámbar; se fija al borde si queda lejos.
  * - Alcance [RANGE_CELLS]; los blips más lejanos se fijan al borde del radar.
  *
@@ -66,14 +69,27 @@ class RadarRenderer {
         style = Paint.Style.STROKE
         color = Color.rgb(6, 14, 10)
     }
+    private val wallLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = Color.rgb(255, 72, 48)
+    }
     private val playerPath = Path()
     private val exitPath = Path()
 
     private var baseBitmap: Bitmap? = null
     private var baseSize = 0
     private val scratch = FloatArray(2)
+    private val wallScratch = FloatArray(4)
 
-    fun draw(canvas: Canvas, radar: FloatArray, cx: Float, cy: Float, radius: Float, h: Float) {
+    fun draw(
+        canvas: Canvas,
+        radar: FloatArray,
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        h: Float,
+        wallDistX100: Int,
+    ) {
         val rimStroke = max(2f, h * 0.008f)
         val needed = ceil(radius * 2f + rimStroke * 2f + 2f).toInt()
         val base = ensureBase(needed, radius, rimStroke, h)
@@ -90,6 +106,18 @@ class RadarRenderer {
         var hasExit = false
         var exitBx = 0f
         var exitBy = 0f
+
+        // Línea del muro: wall_x = px − wall_dist_x100/100 → dx relativo = −dist.
+        val wallDx = -wallDistX100 / 100f
+        wallLineEndpoints(wallDx, angle, RANGE_CELLS, wallScratch)
+        wallLinePaint.strokeWidth = max(2f, h * 0.0045f)
+        canvas.drawLine(
+            cx + wallScratch[0] * scale,
+            cy + wallScratch[1] * scale,
+            cx + wallScratch[2] * scale,
+            cy + wallScratch[3] * scale,
+            wallLinePaint,
+        )
 
         for (i in 0 until count) {
             val baseIdx = 4 + i * 3
@@ -203,6 +231,33 @@ class RadarRenderer {
          */
         fun clampToRange(forward: Float, right: Float, rangeCells: Float, out: FloatArray) {
             clampScreenVector(right, forward, rangeCells, out)
+        }
+
+        /**
+         * Calcula la cuerda del muro (plano world `x = player.x + wallDx`) sobre el
+         * disco del radar de radio `rangeCells`, en coordenadas de pantalla del radar
+         * (derecha, abajo). Escribe `[x1, y1, x2, y2]` en `out4`.
+         *
+         * Si el muro queda más allá del alcance se fija al borde (0,96·radio) para
+         * que siga visible como una cuerda corta.
+         */
+        fun wallLineEndpoints(wallDx: Float, angleRad: Float, rangeCells: Float, out4: FloatArray) {
+            val cosA = cos(angleRad.toDouble()).toFloat()
+            val sinA = sin(angleRad.toDouble()).toFloat()
+            // Normal (de jugador a pared +x) y dirección de la pared en pantalla.
+            val nx = -sinA
+            val ny = -cosA
+            val ux = cosA
+            val uy = -sinA
+            val maxOffset = rangeCells * 0.96f
+            val offset = wallDx.coerceIn(-maxOffset, maxOffset)
+            val half = sqrt((rangeCells * rangeCells - offset * offset).coerceAtLeast(0f))
+            val px = offset * nx
+            val py = offset * ny
+            out4[0] = px + ux * half
+            out4[1] = py + uy * half
+            out4[2] = px - ux * half
+            out4[3] = py - uy * half
         }
 
         private fun clampScreenVector(right: Float, forward: Float, rangeCells: Float, out: FloatArray) {

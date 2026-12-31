@@ -3,7 +3,7 @@ package com.outrundeath.game
 import android.content.Context
 import java.util.concurrent.LinkedBlockingQueue
 
-/** Códigos de evento del núcleo Rust (`EV_*` en `core/src/config.rs`, contrato v0.2). */
+/** Códigos de evento del núcleo Rust (`EV_*` en `core/src/config.rs`, contrato v0.3). */
 object GameEvents {
     const val SHOT = 1
     const val HIT = 2
@@ -13,7 +13,8 @@ object GameEvents {
     const val SECTOR_CLEAR = 6
     const val GAME_OVER = 7
     const val EXTRACT = 8
-    const val COUNT = 8
+    const val WALL_WARN = 9
+    const val COUNT = 9
 
     /** Pista de [SfxGen] para un evento (-1 si el evento no tiene sonido). */
     fun soundFor(event: Int): Int = when (event) {
@@ -25,6 +26,7 @@ object GameEvents {
         SECTOR_CLEAR -> SfxGen.SECTOR_CLEAR
         GAME_OVER -> SfxGen.GAME_OVER
         EXTRACT -> SfxGen.EXTRACT
+        WALL_WARN -> SfxGen.WALL_WARN
         else -> -1
     }
 
@@ -35,6 +37,7 @@ object GameEvents {
         HURT -> 30L
         GAME_OVER -> 60L
         EXTRACT -> 40L
+        WALL_WARN -> 18L
         else -> 0L
     }
 }
@@ -43,7 +46,7 @@ object GameEvents {
  * Hilo dedicado para audio y hápticos.
  *
  * El hilo de render solo encola el evento (`offer` no bloqueante, sin alocar:
- * los códigos 1..8 usan el caché de Integer). Así `AudioTrack.play()` /
+ * los códigos 1..9 usan el caché de Integer). Así `AudioTrack.play()` /
  * `reloadStaticData()` o `Vibrator.vibrate()` (que pueden tardar decenas de ms
  * en el primer uso) nunca añaden stutter al frame.
  */

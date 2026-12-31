@@ -9,11 +9,14 @@ import java.util.Locale
 import kotlin.math.max
 
 /**
- * HUD v0.2 dibujado con Canvas sobre la superficie:
- * - Arriba izquierda: `SECTOR n/5` + `DEATH x.x m` con barra de peligro.
+ * HUD v0.3 dibujado con Canvas sobre la superficie:
+ * - Arriba izquierda: `SECTOR n/5` + `FUEGO x.x s` (ETA hasta el muro) con barra
+ *   referida a 6 s; solo se pinta en rojo crítico con ETA < 1,5 s.
  * - Arriba centro: `COMBO xN` + barra de tiempo (3 s).
  * - Arriba derecha: `SCORE`.
- * - Abajo izquierda: `HP %` + estado de la escopeta (`SHELLS READY`/`SHELLS PUMPING`).
+ * - Banner diegético de S1 durante 1,2 s: «CORRE → LLEGA A LA SALIDA» /
+ *   «El fuego viene de atrás».
+ * - Abajo izquierda: `HP %` + estado del arma (`SHELLS READY`/`SHELLS PUMPING`).
  * - Overlays de fin: `EXTRACTION` (verde) o `GAME OVER` + causa (`BURNED`/`KILLED`)
  *   con SECTOR, SCORE, TIME, KILLS, RANK, BEST y `TAP TO RESTART`.
  *
@@ -69,13 +72,25 @@ class HudRenderer {
         color = Color.rgb(255, 183, 77)
         textAlign = Paint.Align.CENTER
     }
+    private val bannerBgPaint = Paint().apply { color = Color.argb(148, 8, 8, 12) }
+    private val bannerTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        color = Color.rgb(255, 214, 120)
+        textAlign = Paint.Align.CENTER
+    }
+    private val bannerSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        color = Color.rgb(240, 240, 246)
+        textAlign = Paint.Align.CENTER
+    }
     private val comboBar = RectF()
     private val wallBar = RectF()
+    private val bannerRect = RectF()
 
     // Caché de strings (evita crear String cada frame).
     private var cachedSector = Int.MIN_VALUE
     private var sectorText = ""
-    private var cachedWallDist = Int.MIN_VALUE
+    private var cachedWallEtaTenths = Int.MIN_VALUE
     private var wallText = ""
     private var cachedPumping = Int.MIN_VALUE
     private var statusText = ""
@@ -115,7 +130,8 @@ class HudRenderer {
         val score = state[StateIndex.SCORE]
         val hp = state[StateIndex.HP]
         val cooldown = state[StateIndex.FIRE_COOLDOWN_MS]
-        val wallDist = state[StateIndex.WALL_DIST_X100]
+        val wallEtaMs = state[StateIndex.WALL_ETA_MS]
+        val elapsedDs = state[StateIndex.ELAPSED_DS]
 
         if (sector != cachedSector) {
             cachedSector = sector
@@ -134,9 +150,11 @@ class HudRenderer {
             cachedHp = hp
             hpText = "HP $hp%"
         }
-        if (wallDist != cachedWallDist) {
-            cachedWallDist = wallDist
-            wallText = String.format(Locale.US, "DEATH %.1f m", wallDist / 100f)
+        // Se cachea por décimas para no crear String en cada frame.
+        val etaTenths = (wallEtaMs.coerceAtLeast(0) + 50) / 100
+        if (etaTenths != cachedWallEtaTenths) {
+            cachedWallEtaTenths = etaTenths
+            wallText = String.format(Locale.US, "FUEGO %.1f s", etaTenths / 10f)
         }
         val pumping = if (cooldown > 0) 1 else 0
         if (pumping != cachedPumping) {
@@ -168,12 +186,14 @@ class HudRenderer {
             canvas.drawRect(comboBar, comboBarPaint)
         }
 
-        // Muro de muerte: distancia + barra (llena = muro encima).
+        // Muro de muerte: ETA en segundos + barra referida a 6 s.
+        // Crítico solo con ETA < 1,5 s (en S1 se nace con ~6 s: sin rojo permanente).
+        val critical = wallIsCritical(wallEtaMs)
         val deathSize = h * 0.038f
         val deathY = baseline + deathSize + h * 0.018f
         deathPaint.textSize = deathSize
         deathPaint.textAlign = Paint.Align.LEFT
-        deathPaint.color = if (wallDist < DANGER_DISTANCE_X100) {
+        deathPaint.color = if (critical) {
             Color.rgb(255, 90, 69)
         } else {
             Color.rgb(255, 109, 0)
@@ -184,10 +204,15 @@ class HudRenderer {
         val wallTop = deathY + h * 0.012f
         wallBar.set(margin, wallTop, margin + wallW, wallTop + wallH)
         canvas.drawRect(wallBar, barBgPaint)
-        val danger = dangerFraction(wallDist)
+        val danger = wallBarFraction(wallEtaMs)
         if (danger > 0f) {
+            wallBarPaint.color = if (critical) Color.rgb(229, 57, 53) else Color.rgb(255, 109, 0)
             wallBar.set(margin, wallTop, margin + wallW * danger, wallTop + wallH)
             canvas.drawRect(wallBar, wallBarPaint)
+        }
+
+        if (showStartBanner(sector, elapsedDs)) {
+            drawStartBanner(canvas, w, h)
         }
 
         hpPaint.textSize = h * 0.06f
@@ -199,6 +224,20 @@ class HudRenderer {
         statusPaint.textSize = h * 0.036f
         statusPaint.color = if (pumping == 1) Color.rgb(255, 176, 32) else Color.rgb(160, 230, 190)
         canvas.drawText(statusText, margin, h - margin - h * 0.066f, statusPaint)
+    }
+
+    /** Banner diegético de S1: objetivo y aviso del muro, sin tapar la acción. */
+    private fun drawStartBanner(canvas: Canvas, w: Float, h: Float) {
+        val bw = w * 0.74f
+        val bh = h * 0.21f
+        val left = (w - bw) * 0.5f
+        val top = h * 0.27f
+        bannerRect.set(left, top, left + bw, top + bh)
+        canvas.drawRect(bannerRect, bannerBgPaint)
+        bannerTitlePaint.textSize = h * 0.060f
+        canvas.drawText(BANNER_TITLE, w * 0.5f, top + bh * 0.44f, bannerTitlePaint)
+        bannerSubPaint.textSize = h * 0.040f
+        canvas.drawText(BANNER_SUBTITLE, w * 0.5f, top + bh * 0.80f, bannerSubPaint)
     }
 
     private fun drawEndScreen(
@@ -291,10 +330,22 @@ class HudRenderer {
         const val COMBO_TIMEOUT_MS = 3000f
         const val SECTORS_PER_RUN = 5
 
-        /** Distancia (en centésimas de celda) por debajo de la cual el muro es peligro crítico. */
+        /** Referencia (ms) de la barra de ETA del muro: 6 s = barra vacía, 0 s = llena. */
+        const val WALL_BAR_REFERENCE_MS = 6000
+
+        /** ETA (ms) por debajo de la cual el muro se considera crítico (rojo). */
+        const val WALL_CRITICAL_ETA_MS = 1500
+
+        /** Duración del banner diegético de S1 en décimas de segundo (1,2 s). */
+        private const val START_BANNER_DS = 12
+
+        private const val BANNER_TITLE = "CORRE \u2192 LLEGA A LA SALIDA"
+        private const val BANNER_SUBTITLE = "El fuego viene de atrás"
+
+        /** Distancia (en centésimas de celda) por debajo de la cual el muro es peligro crítico (v0.2, legado). */
         const val DANGER_DISTANCE_X100 = 250
 
-        /** Distancia a la que la barra de peligro del muro está vacía (llena = muro encima). */
+        /** Distancia a la que la barra de peligro del muro está vacía (llena = muro encima, v0.2 legado). */
         const val WALL_BAR_MAX_DISTANCE_X100 = 400
 
         private const val EXTRACT_GREEN = 0xFF2DFF8A.toInt()
@@ -326,11 +377,27 @@ class HudRenderer {
             return String.format(Locale.US, "%d:%02d.%d", minutes, seconds, tenths)
         }
 
-        /** Fracción [0,1] de la barra de peligro del muro (1 = muro encima). */
+        /** Fracción [0,1] de la barra de peligro del muro (1 = muro encima, fórmula v0.2 legado). */
         fun dangerFraction(wallDistX100: Int): Float {
             val dist = wallDistX100.coerceAtLeast(0).toFloat()
             return (1f - dist / WALL_BAR_MAX_DISTANCE_X100).coerceIn(0f, 1f)
         }
+
+        /**
+         * Fracción [0,1] de la barra de ETA: 1 cuando el muro alcanza al jugador
+         * (ETA 0) y 0 cuando faltan ≥ 6 s. La barra "llena" sigue siendo peligro.
+         */
+        fun wallBarFraction(etaMs: Int): Float {
+            val eta = etaMs.coerceAtLeast(0).toFloat()
+            return (1f - eta / WALL_BAR_REFERENCE_MS).coerceIn(0f, 1f)
+        }
+
+        /** Estado crítico del muro: solo con ETA estrictamente menor que 1,5 s. */
+        fun wallIsCritical(etaMs: Int): Boolean = etaMs < WALL_CRITICAL_ETA_MS
+
+        /** El banner de bienvenida solo se muestra al inicio del sector 1 (1,2 s). */
+        fun showStartBanner(sector: Int, elapsedDs: Int): Boolean =
+            sector == 1 && elapsedDs in 0 until START_BANNER_DS
 
         /** Etiqueta visible de la causa de derrota (`state[17]`). */
         fun deathCauseLabel(cause: Int): String = when (cause) {

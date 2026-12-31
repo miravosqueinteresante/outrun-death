@@ -1,13 +1,16 @@
 package com.outrundeath.game
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
+import kotlin.math.hypot
 
 class RadarRendererTest {
 
     private val eps = 1e-4f
     private val out = FloatArray(2)
+    private val line = FloatArray(4)
 
     @Test
     fun facingEastEnemyAheadIsUpAndEnemySouthIsRight() {
@@ -91,5 +94,37 @@ class RadarRendererTest {
         RadarRenderer.projectClamped(3f, 4f, 0f, range, out)
         assertEquals(4f, out[0], eps)
         assertEquals(-3f, out[1], eps)
+    }
+
+    @Test
+    fun wallLineIsAboveWhenAheadAndBelowWhenBehind() {
+        val range = RadarRenderer.RANGE_CELLS
+        // Mirando al este, muro 2 celdas al frente (+x) → línea arriba (y negativa).
+        RadarRenderer.wallLineEndpoints(2f, 0f, range, line)
+        assertTrue("muro delante debe quedar arriba: ${line[1]}, ${line[3]}", line[1] < 0f && line[3] < 0f)
+        assertEquals(-2f, (line[1] + line[3]) * 0.5f, eps)
+        assertEquals(0f, (line[0] + line[2]) * 0.5f, eps)
+        // Mirando al este la pared norte-sur es horizontal en el radar.
+        assertEquals(line[1], line[3], eps)
+        assertEquals(-line[0], line[2], 1e-3f)
+        // Los extremos caen sobre el borde del disco (cuerda completa).
+        assertEquals(range, hypot(line[0], line[1]), 1e-2f)
+        assertEquals(range, hypot(line[2], line[3]), 1e-2f)
+
+        // Muro detrás (−x) → línea abajo (y positiva).
+        RadarRenderer.wallLineEndpoints(-2f, 0f, range, line)
+        assertTrue("muro detrás debe quedar abajo: ${line[1]}, ${line[3]}", line[1] > 0f && line[3] > 0f)
+        assertEquals(2f, (line[1] + line[3]) * 0.5f, eps)
+
+        // Girando al oeste (PI) con el muro al oeste (detrás en mundo x=-2) queda delante → arriba.
+        RadarRenderer.wallLineEndpoints(-2f, PI.toFloat(), range, line)
+        assertTrue("mirando al oeste, muro al oeste queda arriba", line[1] < 0f && line[3] < 0f)
+
+        // Muro más allá del alcance: se fija al borde sin salirse del disco.
+        RadarRenderer.wallLineEndpoints(-40f, 0f, range, line)
+        assertTrue(line[1] > 0f && line[3] > 0f)
+        assertTrue(hypot(line[0], line[1]) <= range + 1e-3f)
+        assertTrue(hypot(line[2], line[3]) <= range + 1e-3f)
+        assertTrue("el segmento debe conservar longitud visible", hypot(line[2] - line[0], line[3] - line[1]) > 1f)
     }
 }

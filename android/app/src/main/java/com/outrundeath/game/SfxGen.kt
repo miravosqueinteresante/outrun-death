@@ -23,7 +23,8 @@ object SfxGen {
     const val SECTOR_CLEAR = 5
     const val GAME_OVER = 6
     const val EXTRACT = 7
-    const val COUNT = 8
+    const val WALL_WARN = 8
+    const val COUNT = 9
 
     private const val TAU = 2.0 * PI
 
@@ -37,13 +38,14 @@ object SfxGen {
         sectorClear(),
         gameOver(),
         extract(),
+        wallWarn(),
     )
 
-    /** Escopetazo (~110 ms): ráfaga de ruido + golpe grave que decae rápido. */
-    fun shot(): ShortArray = synth(110, 0x51, 0.90) { t, nz, low ->
-        val decay = exp(-t / 0.030)
-        val thumpFreq = 105.0 - 55.0 * (t / 0.110)
-        val thump = sin(TAU * thumpFreq * t) * exp(-t / 0.045)
+    /** Escopetazo (~90 ms): ráfaga de ruido + golpe grave que decae rápido. */
+    fun shot(): ShortArray = synth(90, 0x51, 0.90) { t, nz, low ->
+        val decay = exp(-t / 0.025)
+        val thumpFreq = 105.0 - 55.0 * (t / 0.090)
+        val thump = sin(TAU * thumpFreq * t) * exp(-t / 0.038)
         nz * 0.50 * decay + low * 0.35 * decay + thump * 0.75
     }
 
@@ -121,6 +123,19 @@ object SfxGen {
         val tt = t - start
         val env = min(1.0, tt / 0.006) * exp(-tt / 0.16)
         sin(TAU * note * tt) * env
+    }
+
+    /** Aviso de proximidad del muro (~180 ms): doble pulso grave ascendente. */
+    fun wallWarn(): ShortArray = synth(180, 0xD7, 0.80) { t, nz, low ->
+        val tone = when {
+            t < 0.080 -> sin(TAU * 185.0 * t) * exp(-t / 0.035)
+            t < 0.100 -> 0.0
+            else -> {
+                val tt = t - 0.100
+                sin(TAU * 247.0 * tt) * exp(-tt / 0.035)
+            }
+        }
+        tone * 0.78 + low * 0.22 * exp(-t / 0.045) + nz * 0.06 * exp(-t / 0.018)
     }
 
     /**
