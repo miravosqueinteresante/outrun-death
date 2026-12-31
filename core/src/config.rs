@@ -1,4 +1,4 @@
-//! Constantes de balance y configuración — Outrun Death v0.2 «Fuga con muro de muerte».
+//! Constantes de balance y configuración — Outrun Death v0.3 «Fuga armada legible».
 
 /// Lado del mapa en celdas (16×16 por sector).
 pub const MAP_SIZE: usize = 16;
@@ -26,12 +26,12 @@ pub const MAX_HP: i32 = 100;
 
 /// Sectores por run (A → B). Tras el último se extrae.
 pub const SECTORS_PER_RUN: u32 = 5;
-/// Entrada de cada sector (oeste, mirando al este). Deja ~3 s de margen ante el muro.
+/// Entrada de cada sector (oeste, fila 8 centrada, mirando al este).
 pub const START_X: f32 = 2.5;
-pub const START_Y: f32 = 8.0;
-/// Zona de salida (frente a la compuerta del este).
+pub const START_Y: f32 = 8.5;
+/// Zona de salida (frente a la compuerta del este, misma fila que la entrada).
 pub const EXIT_X: f32 = 14.5;
-pub const EXIT_Y: f32 = 8.0;
+pub const EXIT_Y: f32 = 8.5;
 pub const EXIT_RADIUS: f32 = 0.65;
 
 // --- Muro de muerte ------------------------------------------------------------
@@ -39,12 +39,14 @@ pub const EXIT_RADIUS: f32 = 0.65;
 /// Posición inicial del muro al empezar un sector (detrás del jugador).
 pub const WALL_START_X: f32 = 0.4;
 /// Límite inferior al que puede retroceder empujado por bajas.
-pub const WALL_MIN_X: f32 = 0.4;
-/// Velocidad base (celdas/s); crece por sector (0,65 → 0,97 en 5 sectores).
-pub const WALL_BASE_SPEED: f32 = 0.65;
-pub const WALL_SPEED_PER_SECTOR: f32 = 0.08;
+pub const WALL_MIN_X: f32 = -2.0;
+/// Gracia al cargar un sector: el muro no avanza durante este tiempo.
+pub const WALL_GRACE_MS: u32 = 2500;
+/// Velocidad base (celdas/s); crece por sector (0,55 → 0,95 en 5 sectores).
+pub const WALL_BASE_SPEED: f32 = 0.55;
+pub const WALL_SPEED_PER_SECTOR: f32 = 0.10;
 /// Retroceso del muro por cada baja (celdas).
-pub const WALL_KILL_PUSHBACK: f32 = 0.75;
+pub const WALL_KILL_PUSHBACK: f32 = 1.0;
 /// El muro quema al jugador cuando `wall_x >= player.x - WALL_KILL_MARGIN`.
 pub const WALL_KILL_MARGIN: f32 = 0.15;
 
@@ -67,6 +69,8 @@ pub const IMP_DAMAGE: i32 = 12;
 /// Distancia centro-a-centro a la que el Imp golpea (radios + margen).
 pub const IMP_ATTACK_RANGE: f32 = 0.62;
 pub const IMP_ATTACK_COOLDOWN_MS: u32 = 700;
+/// Telegrafía antes del primer golpe tras entrar en rango (ms).
+pub const IMP_ACQUIRE_MS: u32 = 250;
 
 /// Ojo / Torreta (amarillo): estático, dispara proyectiles lentos con línea de visión.
 pub const EYE_HP: i32 = 20;
@@ -94,21 +98,21 @@ pub const BARREL_EXPLOSION_DAMAGE: i32 = 45;
 /// Milisegundos que una entidad se ve en blanco tras recibir daño.
 pub const HIT_FLASH_MS: u32 = 90;
 
-// --- Escopeta manual (hitscan con perdigones) ------------------------------------
+// --- Escopeta de asalto (hitscan con perdigones) ---------------------------------
 
-/// Cadencia / tiempo de bombeo entre disparos.
-pub const SHOTGUN_COOLDOWN_MS: u32 = 600;
+/// Cadencia entre disparos (bombeo incluido, 300 ms).
+pub const SHOTGUN_COOLDOWN_MS: u32 = 300;
 /// Alcance máximo de cada perdigón (celdas).
 pub const SHOTGUN_RANGE: f32 = 14.0;
 /// Daño por perdigón (5 perdigones ⇒ 30 como máximo).
 pub const SHOTGUN_PELLET_DAMAGE: i32 = 6;
-/// Desviación de los 5 perdigones: -6°, -3°, 0°, +3°, +6°.
+/// Desviación fija de los 5 perdigones: -4°, -2°, 0°, +2°, +4° (radianes).
 pub const SHOTGUN_PELLET_ANGLES: [f32; 5] = [
-    -0.104_719_76,
-    -0.052_359_88,
+    -0.069_813_17,
+    -0.034_906_585,
     0.0,
-    0.052_359_88,
-    0.104_719_76,
+    0.034_906_585,
+    0.069_813_17,
 ];
 /// Radio de impacto = radio de la entidad × este factor.
 pub const SHOTGUN_HIT_RADIUS_SCALE: f32 = 1.15;
@@ -146,7 +150,7 @@ pub const DEATH_BURNED: u8 = 2;
 /// Duración del fogonazo en pantalla tras disparar.
 pub const SHOT_FLASH_MS: u32 = 70;
 /// Duración del retroceso del viewmodel.
-pub const SHOT_RECOIL_MS: u32 = 170;
+pub const SHOT_RECOIL_MS: u32 = 120;
 /// Duración del bombeo visual de la corredera (coincide con la cadencia).
 pub const SHOT_PUMP_MS: u32 = SHOTGUN_COOLDOWN_MS;
 /// Duración del hit marker en el centro.
@@ -181,3 +185,5 @@ pub const EV_PICKUP: u8 = 5;
 pub const EV_SECTOR_CLEAR: u8 = 6;
 pub const EV_GAME_OVER: u8 = 7;
 pub const EV_EXTRACT: u8 = 8;
+/// Pulso de proximidad del muro (lo dispara la capa Android con el ETA del HUD).
+pub const EV_WALL_WARN: u8 = 9;

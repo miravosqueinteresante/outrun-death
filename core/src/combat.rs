@@ -1,7 +1,8 @@
 //! Combate manual (botón FIRE), feedback del arma y partículas.
 //!
-//! La escopeta dispara solo mientras el jugador mantiene pulsado FIRE y el
-//! bombeo (600 ms) ha terminado: 5 perdigones en cono de ±6° con daño 6 cada uno.
+//! La escopeta de asalto dispara mientras el jugador mantiene pulsado FIRE:
+//! 5 perdigones fijos a −4°/−2°/0°/+2°/+4° con daño 6 cada uno cada 300 ms,
+//! con reloj de cadencia sin deriva (el sobrante del frame pasa al siguiente ciclo).
 
 use crate::config::{
     EV_HIT, EV_SHOT, HIT_MARKER_MS, PARTICLE_COUNT_HIT, PARTICLE_SPEED_MAX, PARTICLE_SPEED_MIN,
@@ -35,6 +36,8 @@ pub struct WeaponFeedback {
     pub hit_marker_ms: u32,
     /// Flash rojo en bordes por daño recibido (ms restantes).
     pub hurt_flash_ms: u32,
+    /// Perdigones que impactaron en el último disparo (0..=5).
+    pub pellets_hit: u8,
 }
 
 impl GameState {
@@ -47,11 +50,20 @@ impl GameState {
         feedback.hit_marker_ms = feedback.hit_marker_ms.saturating_sub(dt_ms);
         feedback.hurt_flash_ms = feedback.hurt_flash_ms.saturating_sub(dt_ms);
 
+        // Reloj de cadencia con sobrante: si el frame cruza el final del cooldown,
+        // el exceso se descuenta del siguiente ciclo para no acumular deriva.
+        let mut carry_ms = 0u32;
         if self.player.fire_cooldown_ms > 0 {
-            self.player.fire_cooldown_ms = self.player.fire_cooldown_ms.saturating_sub(dt_ms);
+            if dt_ms >= self.player.fire_cooldown_ms {
+                carry_ms = dt_ms - self.player.fire_cooldown_ms;
+                self.player.fire_cooldown_ms = 0;
+            } else {
+                self.player.fire_cooldown_ms -= dt_ms;
+            }
         }
         if fire_pressed && self.player.fire_cooldown_ms == 0 && !self.is_finished() {
             self.fire_shot();
+            self.player.fire_cooldown_ms = SHOTGUN_COOLDOWN_MS.saturating_sub(carry_ms);
         }
     }
 
@@ -61,10 +73,11 @@ impl GameState {
         self.player.fire_cooldown_ms = SHOTGUN_COOLDOWN_MS;
         self.feedback.flash_ms = SHOT_FLASH_MS;
         self.feedback.recoil_ms = SHOT_RECOIL_MS;
+        self.feedback.pellets_hit = 0;
         self.events.push(EV_SHOT);
 
         let angle = self.player.angle;
-        let mut hit_any = false;
+        let mut pellets_hit: u8 = 0;
         for offset in SHOTGUN_PELLET_ANGLES {
             let pellet_angle = angle + offset;
             let Some(idx) =
@@ -79,12 +92,13 @@ impl GameState {
             if !entity.alive {
                 continue;
             }
-            hit_any = true;
+            pellets_hit = pellets_hit.saturating_add(1);
             let (ex, ey) = (entity.x, entity.y);
             self.spawn_sparks(ex, ey, PARTICLE_COUNT_HIT, PK_SPARK);
             self.damage_entity(idx, SHOTGUN_PELLET_DAMAGE);
         }
-        if hit_any {
+        self.feedback.pellets_hit = pellets_hit;
+        if pellets_hit > 0 {
             self.feedback.hit_marker_ms = HIT_MARKER_MS;
             self.events.push(EV_HIT);
         }
@@ -195,17 +209,56 @@ mod tests {
     }
 
     #[test]
-    fn holding_fire_shoots_at_shotgun_cadence() {
-        let mut s = empty_state();
-        let mut shots = 0;
-        // 1600 ms a 16 ms/tick con FIRE mantenido: disparos en 0, 600 y 1200 ms.
-        for _ in 0..100 {
-            s.update(fire_input(), 16);
-            if s.events.contains(&EV_SHOT) {
-                shots += 1;
+    fn holding_fire_shoots_at_shotgun_cadence_without_drift() {
+        // 1600 ms con FIRE mantenido: 6 disparos a 0/300/600/900/1200/1500 ms
+        // sea cual sea el dt del frame (sin deriva por redondeo del cooldown).
+        for dt in [16u32, 17, 33] {
+            let mut s = empty_state();
+            let mut shots = 0;
+            let mut elapsed = 0;
+            while elapsed < 1600 {
+                s.update(fire_input(), dt);
+                elapsed += dt;
+                if s.events.contains(&EV_SHOT) {
+                    shots += 1;
+                }
             }
+            assert_eq!(shots, 6, "dt={dt} ms en 1600 ms");
         }
-        assert_eq!(shots, 3);
+    }
+
+    #[test]
+    fn at_most_one_shot_per_tick_on_hold() {
+        let mut s = empty_state();
+        for _ in 0..40 {
+            s.update(fire_input(), 33);
+            assert!(s.events.iter().filter(|&&e| e == EV_SHOT).count() <= 1);
+        }
+    }
+
+    #[test]
+    fn ttk_imp_at_five_cells_is_one_shot_and_at_eight_cells_two_shots() {
+        // 5 celdas: los 5 perdigones impactan → 30 de daño → muerte en el primer disparo.
+        let mut s = empty_state();
+        s.spawn_entity(EntityKind::Imp, 11.0, 8.0);
+        s.update(fire_input(), 16);
+        assert!(s.entities.is_empty(), "Imp a 5 c debe morir de un disparo");
+        assert_eq!(s.kills, 1);
+        assert_eq!(s.feedback.pellets_hit, 5);
+
+        // 8 celdas: solo 3 perdigones (centro y ±2°) impactan → 18 de daño → 12 hp;
+        // el segundo disparo a los 300 ms lo remata (aunque el Imp se acerque).
+        let mut s = empty_state();
+        s.spawn_entity(EntityKind::Imp, 14.0, 8.0);
+        s.update(fire_input(), 16);
+        assert_eq!(s.entities.len(), 1);
+        assert_eq!(s.entities[0].hp, 30 - 3 * SHOTGUN_PELLET_DAMAGE);
+        assert_eq!(s.feedback.pellets_hit, 3);
+        for _ in 0..25 {
+            s.update(fire_input(), 16);
+        }
+        assert!(s.entities.is_empty(), "Imp a 8 c debe morir con 2 disparos a 300 ms");
+        assert_eq!(s.kills, 1);
     }
 
     #[test]
@@ -236,15 +289,24 @@ mod tests {
     }
 
     #[test]
-    fn spread_pellets_miss_at_range_except_center() {
+    fn spread_pellets_hit_pattern_matches_fixed_angles() {
+        // Ojo a 8 celdas: ±4° se abren más que su radio de impacto; centro y ±2° aciertan.
         let mut s = empty_state();
-        // Ojo a 8 celdas: a esa distancia los perdigones de ±3° y ±6° se abren
-        // más que su radio de impacto; solo el central (0°) acierta.
         let eye = s.spawn_entity(EntityKind::Eye, 14.0, 8.0);
+        s.entities[eye].hp = 100;
+        s.entities[eye].max_hp = 100;
         s.update(fire_input(), 16);
-        assert_eq!(s.entities[eye].hp, 20 - SHOTGUN_PELLET_DAMAGE);
-        assert!(s.entities[eye].alive);
+        assert_eq!(s.entities[eye].hp, 100 - 3 * SHOTGUN_PELLET_DAMAGE);
+        assert_eq!(s.feedback.pellets_hit, 3);
         assert!(s.feedback.hit_marker_ms > 0);
+
+        // A 3 celdas los 5 perdigones impactan.
+        let mut s = empty_state();
+        let eye = s.spawn_entity(EntityKind::Eye, 9.0, 8.0);
+        s.entities[eye].hp = 100;
+        s.update(fire_input(), 16);
+        assert_eq!(s.entities[eye].hp, 100 - 5 * SHOTGUN_PELLET_DAMAGE);
+        assert_eq!(s.feedback.pellets_hit, 5);
     }
 
     #[test]
@@ -283,11 +345,29 @@ mod tests {
         assert!(s.particles.iter().any(|p| p.kind == PK_EMBER));
         assert!(s.particles.len() >= PARTICLE_COUNT_EXPLOSION as usize);
         assert_eq!(s.kills, 2, "barril + imp");
-        // Dos bajas ⇒ el muro retrocede 1.5 celdas (más el avance de este tick: 0.65 * 0.016).
-        let expected = 3.0 + 0.65 * 0.016 - 1.5;
+        // Dos bajas ⇒ el muro retrocede 1.0 celda por baja (en gracia no avanza).
+        let expected = 3.0 - 2.0;
         assert!((s.wall_x - expected).abs() < 1e-3, "wall_x={}", s.wall_x);
         assert_eq!(s.score, 75 + 200);
         assert_eq!(s.combo, 2);
+    }
+
+    #[test]
+    fn s1_straight_shot_kills_barrel_and_imp_in_one_shot() {
+        let mut s = GameState::new(1);
+        let wall_before = s.wall_x;
+        s.update(fire_input(), 16);
+        assert!(s.events.contains(&EV_SHOT));
+        assert!(s.events.contains(&EV_EXPLOSION));
+        assert_eq!(s.kills, 2, "barril + Imp en línea desde el spawn");
+        // Queda vivo solo el Imp de la fila 6 (que avanza un paso de 16 ms hacia el jugador).
+        assert_eq!(s.entities.len(), 1);
+        assert_eq!(s.entities[0].kind, EntityKind::Imp);
+        assert!((s.entities[0].x - 12.5).abs() < 0.05 && (s.entities[0].y - 6.5).abs() < 0.05);
+        assert_eq!(s.combo, 2);
+        assert_eq!(s.score, 75 + 200);
+        // Dos bajas ⇒ el muro retrocede 2.0 celdas desde su posición inicial.
+        assert!((s.wall_x - (wall_before - 2.0)).abs() < 1e-3, "wall_x={}", s.wall_x);
     }
 
     #[test]
@@ -296,11 +376,11 @@ mod tests {
         s.spawn_entity(EntityKind::Barrel, 9.0, 8.0);
         s.spawn_entity(EntityKind::Imp, 14.0, 8.0); // a 5.0 del barril
         s.update(fire_input(), 16);
-        // El barril muere con 2 perdigones y se retira; el perdigón central restante
-        // sigue de largo hasta el Imp (a 8 celdas) y le hace 6 de daño (hp 24).
+        // El barril muere con 2 perdigones y se retira; los perdigones 0° y +2°
+        // siguen de largo hasta el Imp (a 8 celdas) y le hacen 12 de daño (hp 18).
         assert_eq!(s.entities.len(), 1);
         assert_eq!(s.entities[0].kind, EntityKind::Imp);
-        assert_eq!(s.entities[0].hp, 30 - SHOTGUN_PELLET_DAMAGE);
+        assert_eq!(s.entities[0].hp, 30 - 2 * SHOTGUN_PELLET_DAMAGE);
         assert_eq!(s.kills, 1);
         assert_eq!(s.events.iter().filter(|&&e| e == EV_EXPLOSION).count(), 1);
     }

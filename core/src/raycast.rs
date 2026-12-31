@@ -35,14 +35,19 @@ const PARTICLE_BLOOD: Sprite = Sprite { size: 2, pixels: &[5, 5, 5, 5] };
 const PARTICLE_EMBER: Sprite = Sprite { size: 2, pixels: &[11, 11, 11, 11] };
 const PARTICLE_PLASMA: Sprite = Sprite { size: 2, pixels: &[12, 12, 12, 12] };
 
-/// Paleta del muro de muerte (fuego profundo → rojo → naranja → ámbar → blanco).
+/// Paleta del muro de muerte (brasa oscura → rojo → naranja → ámbar).
+/// Sin blanco/crema de base: la crema aparece solo como chispas dispersas
+/// (`FIRE_CREAM`), para que el muro se lea rojo/naranja y no como una pared
+/// amarilla clara.
 const FIRE_PALETTE: [[u8; 3]; 5] = [
-    [74, 15, 12],
-    [170, 36, 18],
-    [255, 109, 0],
-    [255, 176, 32],
-    [255, 240, 170],
+    [58, 10, 10],
+    [120, 18, 12],
+    [188, 34, 14],
+    [242, 78, 16],
+    [255, 150, 34],
 ];
+/// Chispa clara ocasional (≤ ~10 % de la superficie del muro).
+const FIRE_CREAM: [u8; 3] = [255, 234, 180];
 
 /// Resultado de un rayo DDA.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -413,7 +418,13 @@ impl FrameBuffer {
                 let n2 = ((hy * 3.1 + y as f32 * 0.21 - phase * 1.7).sin() * 0.5 + 0.5)
                     .clamp(0.0, 1.0);
                 let fire = (v * 2.1 + n1 * 0.9 + n2 * 1.1 - 0.45).clamp(0.0, 0.999);
-                let c = FIRE_PALETTE[(fire * 5.0) as usize];
+                let ember = ((hy * 9.0 + y as f32 * 0.35 - phase * 2.3).sin() * 0.5 + 0.5)
+                    .clamp(0.0, 1.0);
+                let c = if ember > 0.95 {
+                    FIRE_CREAM
+                } else {
+                    FIRE_PALETTE[(fire * 5.0) as usize]
+                };
                 let idx = ((y * self.width + x) * 4) as usize;
                 self.pixels[idx] = (c[0] as f32 * shade) as u8;
                 self.pixels[idx + 1] = (c[1] as f32 * shade) as u8;
@@ -445,7 +456,12 @@ impl FrameBuffer {
             }
             let frame: &Sprite = match e.kind {
                 EntityKind::Imp => {
-                    if e.attack_cooldown_ms > IMP_ATTACK_POSE_MS {
+                    let dx = e.x - px;
+                    let dy = e.y - py;
+                    let in_range =
+                        dx * dx + dy * dy <= crate::config::IMP_ATTACK_RANGE * crate::config::IMP_ATTACK_RANGE;
+                    let telegraphing = e.acquire_ms > 0 && in_range;
+                    if e.attack_cooldown_ms > IMP_ATTACK_POSE_MS || telegraphing {
                         &IMP_FRAMES[2]
                     } else if (e.anim_ms / 170) % 2 == 0 {
                         &IMP_FRAMES[0]
@@ -708,9 +724,11 @@ mod tests {
     }
 
     /// Estado con la plantilla del sector 1 vacía (sin enemigos de plantilla).
+    /// Los tests de render usan la fila 8.0 como eje de cámara.
     fn blank_state() -> GameState {
         let mut s = GameState::new(1);
         s.entities.clear();
+        s.player.y = 8.0;
         s
     }
 
@@ -940,6 +958,31 @@ mod tests {
     }
 
     #[test]
+    fn imp_shows_attack_pose_while_telegraphing_in_range() {
+        let mut s = blank_state();
+        s.player.x = 6.0;
+        let imp = s.spawn_entity(EntityKind::Imp, 6.55, 8.0);
+        let mut telegraph = FrameBuffer::new();
+        telegraph.render(&s);
+        // Sin telegrafía y con el mismo anim_ms=0 se dibuja el frame de trote.
+        s.entities[imp].acquire_ms = 0;
+        let mut walk = FrameBuffer::new();
+        walk.render(&s);
+        assert!(telegraph.pixels != walk.pixels, "el Imp telegrafía con pose de ataque");
+
+        // Fuera de rango, la telegrafía pendiente no cambia la pose.
+        let mut far = blank_state();
+        far.player.x = 6.0;
+        let far_imp = far.spawn_entity(EntityKind::Imp, 9.5, 8.0);
+        let mut far_telegraph = FrameBuffer::new();
+        far_telegraph.render(&far);
+        far.entities[far_imp].acquire_ms = 0;
+        let mut far_walk = FrameBuffer::new();
+        far_walk.render(&far);
+        assert_eq!(far_telegraph.pixels, far_walk.pixels, "lejos no telegrafía");
+    }
+
+    #[test]
     fn hit_flash_brightens_entity() {
         let mut s = blank_state();
         s.spawn_entity(EntityKind::Imp, 4.5, 8.0);
@@ -1007,6 +1050,49 @@ mod tests {
     }
 
     // ------------------------------------------------------------ muro de muerte
+
+    #[test]
+    fn death_wall_palette_is_red_orange_with_little_cream() {
+        let mut s = blank_state();
+        s.player.x = 5.5;
+        s.player.y = 8.0;
+        s.player.angle = std::f32::consts::PI; // mirando al oeste: el muro viene de frente
+        // Máscara del muro: píxeles que cambian respecto a la misma vista con el muro detrás.
+        s.wall_x = 8.0;
+        let mut behind = FrameBuffer::new();
+        behind.render(&s);
+        s.wall_x = 4.5; // a 1 celda por delante
+        let mut fb = FrameBuffer::new();
+        fb.render(&s);
+        let mut wall_px = 0u32;
+        let mut fire = 0u32;
+        let mut cream = 0u32;
+        for y in 0..VIEW_H {
+            for x in 0..VIEW_W {
+                if fb.pixel(x, y) == behind.pixel(x, y) {
+                    continue;
+                }
+                wall_px += 1;
+                let p = fb.pixel(x, y);
+                let (r, g, b) = (u32::from(p[0]), u32::from(p[1]), u32::from(p[2]));
+                if r > g + 20 && g >= b {
+                    fire += 1;
+                }
+                if r > 210 && g > 185 && b > 120 {
+                    cream += 1;
+                }
+            }
+        }
+        assert!(wall_px > 2000, "el muro debe llenar buena parte de la vista: {wall_px}");
+        assert!(
+            fire * 100 >= wall_px * 70,
+            "paleta rojo/naranja: {fire}/{wall_px} píxeles calientes"
+        );
+        assert!(
+            cream * 100 <= wall_px * 15,
+            "crema escasa: {cream}/{wall_px} píxeles calientes"
+        );
+    }
 
     #[test]
     fn death_wall_is_visible_when_in_front() {

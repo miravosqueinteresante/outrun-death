@@ -5,9 +5,9 @@ use crate::config::{
     BARREL_EXPLOSION_DAMAGE, BARREL_EXPLOSION_RADIUS, BARREL_HP, BARREL_RADIUS, EV_EXPLOSION,
     EV_HURT, EYE_FIRE_INTERVAL_MS, EYE_HP, EYE_INITIAL_DELAY_MIN_MS, EYE_INITIAL_DELAY_SPAN_MS,
     EYE_PROJECTILE_DAMAGE, EYE_PROJECTILE_SPEED, EYE_RADIUS, EYE_RETRY_MS, HIT_FLASH_MS,
-    HURT_FLASH_MS, IMP_ATTACK_COOLDOWN_MS, IMP_ATTACK_RANGE, IMP_DAMAGE, IMP_HP, IMP_RADIUS,
-    IMP_SPEED, PARTICLE_COUNT_DEATH, PARTICLE_COUNT_EXPLOSION, PK_BLOOD, PK_EMBER, PK_PLASMA,
-    PLAYER_RADIUS, PROJECTILE_RADIUS, PROJECTILE_TTL_MS,
+    HURT_FLASH_MS, IMP_ACQUIRE_MS, IMP_ATTACK_COOLDOWN_MS, IMP_ATTACK_RANGE, IMP_DAMAGE, IMP_HP,
+    IMP_RADIUS, IMP_SPEED, PARTICLE_COUNT_DEATH, PARTICLE_COUNT_EXPLOSION, PK_BLOOD, PK_EMBER,
+    PK_PLASMA, PLAYER_RADIUS, PROJECTILE_RADIUS, PROJECTILE_TTL_MS,
 };
 use crate::map::move_with_slide;
 use crate::raycast::cast_ray;
@@ -54,6 +54,8 @@ pub struct Entity {
     pub fire_cooldown_ms: u32,
     /// Imp: ms hasta el próximo golpe cuerpo a cuerpo.
     pub attack_cooldown_ms: u32,
+    /// Imp: ms restantes de telegrafía antes de poder dar el primer golpe.
+    pub acquire_ms: u32,
     /// Feedback visual de impacto (ms restantes).
     pub hit_flash_ms: u32,
     /// Fase de animación (ms acumulados).
@@ -90,6 +92,10 @@ impl GameState {
             _ => 0,
         };
         let max_hp = kind.max_hp();
+        let acquire_ms = match kind {
+            EntityKind::Imp => IMP_ACQUIRE_MS,
+            _ => 0,
+        };
         self.entities.push(Entity {
             kind,
             x,
@@ -100,6 +106,7 @@ impl GameState {
             alive: true,
             fire_cooldown_ms,
             attack_cooldown_ms: 0,
+            acquire_ms,
             hit_flash_ms: 0,
             anim_ms: 0,
         });
@@ -137,7 +144,12 @@ impl GameState {
                     let dy = py - ey;
                     let dist = (dx * dx + dy * dy).sqrt();
                     if dist <= IMP_ATTACK_RANGE {
-                        if cd == 0 {
+                        // Telegrafía: al entrar en rango el primer golpe espera
+                        // IMP_ACQUIRE_MS; después respeta el cooldown normal.
+                        if self.entities[i].acquire_ms > 0 {
+                            let acq = self.entities[i].acquire_ms.saturating_sub(dt_ms);
+                            self.entities[i].acquire_ms = acq;
+                        } else if cd == 0 {
                             self.entities[i].attack_cooldown_ms = IMP_ATTACK_COOLDOWN_MS;
                             self.damage_player(IMP_DAMAGE);
                         }
@@ -261,7 +273,20 @@ impl GameState {
         false
     }
 
+    /// Línea de visión entre dos puntos del mapa (sin paredes de por medio).
+    fn has_line_of_sight(&self, from_x: f32, from_y: f32, to_x: f32, to_y: f32) -> bool {
+        let dx = to_x - from_x;
+        let dy = to_y - from_y;
+        let dist = (dx * dx + dy * dy).sqrt();
+        if dist < 1e-3 {
+            return true;
+        }
+        let hit = cast_ray(&self.map, from_x, from_y, dx / dist, dy / dist);
+        hit.distance >= dist - 0.05
+    }
+
     /// Explosión en cadena: cada barril muerto por la onda detona a su vez.
+    /// Las paredes bloquean la onda (línea de visión obligatoria).
     fn explode_from(&mut self, first_barrel: usize) {
         let mut pending: Vec<(f32, f32)> = vec![(
             self.entities[first_barrel].x,
@@ -273,7 +298,9 @@ impl GameState {
             let pdx = self.player.x - bx;
             let pdy = self.player.y - by;
             let pdmg = explosion_damage((pdx * pdx + pdy * pdy).sqrt());
-            self.damage_player(pdmg);
+            if pdmg > 0 && self.has_line_of_sight(bx, by, self.player.x, self.player.y) {
+                self.damage_player(pdmg);
+            }
 
             for i in 0..self.entities.len() {
                 if !self.entities[i].alive {
@@ -282,7 +309,10 @@ impl GameState {
                 let edx = self.entities[i].x - bx;
                 let edy = self.entities[i].y - by;
                 let dmg = explosion_damage((edx * edx + edy * edy).sqrt());
-                if dmg > 0 && self.apply_damage(i, dmg) {
+                if dmg > 0
+                    && self.has_line_of_sight(bx, by, self.entities[i].x, self.entities[i].y)
+                    && self.apply_damage(i, dmg)
+                {
                     pending.push((self.entities[i].x, self.entities[i].y));
                 }
             }
@@ -344,19 +374,41 @@ mod tests {
     }
 
     #[test]
-    fn imp_respects_attack_cooldown() {
+    fn imp_telegraphs_at_least_250_ms_before_first_strike() {
+        let mut s = arena();
+        s.player.angle = std::f32::consts::PI;
+        let imp = s.spawn_entity(EntityKind::Imp, s.player.x - 0.55, 8.0);
+        assert_eq!(s.entities[imp].acquire_ms, IMP_ACQUIRE_MS);
+        let mut first_hit_tick = None;
+        for tick in 1..=30 {
+            s.update(InputFrame::default(), 16);
+            if s.player.hp < MAX_HP && first_hit_tick.is_none() {
+                first_hit_tick = Some(tick);
+            }
+        }
+        let tick = first_hit_tick.expect("el Imp debe golpear tras la telegrafía");
+        assert!(tick * 16 >= 250, "primer golpe demasiado pronto: {} ms", tick * 16);
+        assert_eq!(s.player.hp, MAX_HP - IMP_DAMAGE);
+    }
+
+    #[test]
+    fn imp_respects_attack_cooldown_after_telegraph() {
         let mut s = arena();
         s.player.angle = std::f32::consts::PI;
         s.spawn_entity(EntityKind::Imp, 10.5 - 0.55, 8.0);
+        // 16 ticks de 16 ms = 256 ms: la telegrafía (250 ms) ya terminó pero aún no golpea.
+        for _ in 0..16 {
+            s.update(InputFrame::default(), 16);
+        }
+        assert_eq!(s.player.hp, MAX_HP, "no debe golpear durante la telegrafía");
         s.update(InputFrame::default(), 16);
         assert_eq!(s.player.hp, MAX_HP - IMP_DAMAGE);
-        for _ in 0..30 {
+        // Cooldown de 700 ms: 43 ticks (688 ms) después aún no hay segundo golpe.
+        for _ in 0..43 {
             s.update(InputFrame::default(), 16);
         }
         assert_eq!(s.player.hp, MAX_HP - IMP_DAMAGE);
-        for _ in 0..20 {
-            s.update(InputFrame::default(), 16);
-        }
+        s.update(InputFrame::default(), 16);
         assert_eq!(s.player.hp, MAX_HP - 2 * IMP_DAMAGE);
     }
 
@@ -464,9 +516,43 @@ mod tests {
         assert!(s.entities[eye].alive);
         assert_eq!(s.entities[eye].hp, EYE_HP - 13);
         assert_eq!(s.entities[far].hp, IMP_HP);
-        // El muro retrocede por la baja del barril (0.9 - 0.75 = 0.15 → mínimo 0.4).
-        assert_eq!(s.wall_x, 0.4);
+        // El muro retrocede 1.0 celda por la baja del barril (0.4 - 1.0 = -0.6).
+        assert!((s.wall_x - (-0.6)).abs() < 1e-4, "wall_x={}", s.wall_x);
         assert!(s.particles.iter().any(|p| p.kind == PK_EMBER));
+    }
+
+    #[test]
+    fn explosion_does_not_damage_through_pillars() {
+        let mut s = arena();
+        let mut rows = ["#..............#"; crate::config::MAP_SIZE];
+        rows[0] = "################";
+        rows[crate::config::MAP_SIZE - 1] = "################";
+        rows[7] = "#........=.....#";
+        rows[8] = "#........=.....E";
+        rows[9] = "#........=.....#";
+        s.map = Map::from_rows(&rows);
+        s.player.x = 10.5;
+        s.player.y = 8.5;
+        // Barril al oeste del pilar (columna 9); jugador e Imp al este.
+        let barrel = s.spawn_entity(EntityKind::Barrel, 8.5, 8.5);
+        let imp = s.spawn_entity(EntityKind::Imp, 10.5, 7.5);
+        assert!((s.player.x - 8.5).abs() < 2.5);
+        s.damage_entity(barrel, 12);
+        assert_eq!(s.player.hp, MAX_HP, "el pilar debe bloquear la explosión");
+        assert_eq!(s.entities[imp].hp, IMP_HP, "el pilar debe bloquear la explosión al Imp");
+    }
+
+    #[test]
+    fn explosion_damages_targets_in_line_of_sight() {
+        let mut s = arena();
+        s.player.x = 10.5;
+        s.player.y = 8.0;
+        let barrel = s.spawn_entity(EntityKind::Barrel, 12.0, 8.0); // 1.5 c
+        let imp = s.spawn_entity(EntityKind::Imp, 12.0, 9.0); // 1.0 c
+        let dmg_imp = explosion_damage(1.0);
+        s.damage_entity(barrel, 12);
+        assert_eq!(s.player.hp, MAX_HP - 18);
+        assert_eq!(s.entities[imp].hp, IMP_HP - dmg_imp);
     }
 
     #[test]

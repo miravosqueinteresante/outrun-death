@@ -1,4 +1,4 @@
-//! Puente FFI/JNI mínimo entre Rust y la capa Android (Kotlin) — contrato v0.2.
+//! Puente FFI/JNI mínimo entre Rust y la capa Android (Kotlin) — contrato v0.3.
 //!
 //! La superficie es deliberadamente pequeña: primitivos y buffers. Todas las
 //! funciones se llaman desde el hilo de render de `GameSurfaceView`.
@@ -10,7 +10,7 @@
 //! - `nativeUpdate(moveX: Float, moveY: Float, turn: Float, fire: Boolean, dtMs: Int)`
 //! - `nativeRender()`
 //! - `nativeFrameBuffer(): ByteBuffer` (directo, 320*180*4 bytes RGBA)
-//! - `nativeState(out: IntArray)` (18 ints, layout `STATE_LEN`)
+//! - `nativeState(out: IntArray)` (21 ints, layout `STATE_LEN`)
 //! - `nativeDrainEvents(out: IntArray): Int` (códigos `EV_*` del último frame)
 //! - `nativeRadar(out: FloatArray): Int` (minimapa: jugador, salida y blips)
 
@@ -26,7 +26,7 @@ use crate::raycast::FrameBuffer;
 use crate::state::{GameState, InputFrame};
 
 /// Número de enteros del snapshot de HUD (`nativeState`).
-pub const STATE_LEN: usize = 18;
+pub const STATE_LEN: usize = 21;
 
 /// Capacidad máxima de eventos drenados por frame (`nativeDrainEvents`).
 pub const MAX_EVENTS_PER_FRAME: usize = 32;
@@ -80,7 +80,8 @@ impl Session {
     /// [5] fire_cooldown_ms, [6] game_over(0/1), [7] kills, [8] enemies_alive,
     /// [9] flash_ms, [10] recoil_ms, [11] hit_marker_ms, [12] hurt_flash_ms,
     /// [13] extracted(0/1), [14] wall_dist_x100, [15] exit_dist_x100,
-    /// [16] elapsed_ds, [17] death_cause (0 ninguno, 1 KILLED, 2 BURNED).
+    /// [16] elapsed_ds, [17] death_cause (0 ninguno, 1 KILLED, 2 BURNED),
+    /// [18] wall_eta_ms, [19] wall_grace_ms, [20] pellets_hit (último disparo).
     pub fn hud_state(&self) -> [jint; STATE_LEN] {
         let s = &self.state;
         [
@@ -102,6 +103,9 @@ impl Session {
             (s.exit_distance() * 100.0).round() as jint,
             s.elapsed_ds().min(jint::MAX as u32) as jint,
             jint::from(s.death_cause),
+            s.wall_eta_ms().min(jint::MAX as u32) as jint,
+            s.wall_grace_ms.min(jint::MAX as u32) as jint,
+            jint::from(s.feedback.pellets_hit),
         ]
     }
 
@@ -273,7 +277,7 @@ pub extern "system" fn Java_com_outrundeath_game_GameBridge_nativeFrameBuffer<'l
     }
 }
 
-/// `GameBridge.nativeState(out: IntArray)` — escribe el snapshot de HUD (18 ints).
+/// `GameBridge.nativeState(out: IntArray)` — escribe el snapshot de HUD (21 ints).
 #[no_mangle]
 pub extern "system" fn Java_com_outrundeath_game_GameBridge_nativeState<'local>(
     env: JNIEnv<'local>,
@@ -380,6 +384,7 @@ mod tests {
     fn hud_state_layout_matches_contract() {
         let session = Session::new(7);
         let hud = session.hud_state();
+        assert_eq!(hud.len(), 21);
         assert_eq!(hud.len(), STATE_LEN);
         assert_eq!(hud[0], 1); // sector
         assert_eq!(hud[1], 0); // combo
@@ -396,6 +401,9 @@ mod tests {
         assert_eq!(hud[15], 1200); // exit_dist = (14.5 - 2.5) * 100
         assert_eq!(hud[16], 0); // elapsed_ds
         assert_eq!(hud[17], 0); // death cause
+        assert_eq!(hud[18], 6045); // ETA: 2500 ms gracia + 1.95 / 0.55 s
+        assert_eq!(hud[19], 2500); // wall_grace_ms
+        assert_eq!(hud[20], 0); // pellets_hit
     }
 
     #[test]
@@ -412,6 +420,7 @@ mod tests {
         assert!(hud[5] > 0, "fire cooldown tras disparar");
         assert!(hud[9] > 0, "flash_ms");
         assert!(hud[10] > 0, "recoil_ms");
+        assert!(hud[20] > 0, "pellets_hit con el barril/Imp del spawn");
 
         // Quemado por el muro: death_cause = 2 y game_over.
         session.state.wall_x = session.state.player.x - 0.1;
@@ -458,7 +467,7 @@ mod tests {
         // Disparar a un barril y a un imp: SHOT + HIT + EXPLOSION.
         let mut session = Session::new(7);
         session.state.entities.clear();
-        session.state.spawn_entity(EntityKind::Barrel, 4.5, 8.0);
+        session.state.spawn_entity(EntityKind::Barrel, 4.5, 8.5);
         session.update(
             InputFrame {
                 fire: true,
@@ -481,15 +490,15 @@ mod tests {
         let count = session.fill_radar(&mut buf);
         assert_eq!(count, 5); // salida + 2 Imp + 1 Barril + 1 orbe
         assert_eq!(buf[0], 2.5); // player x
-        assert_eq!(buf[1], 8.0); // player y
+        assert_eq!(buf[1], 8.5); // player y
         assert_eq!(buf[2], 0.0); // angle
         assert_eq!(buf[3], 5.0);
         // La salida es el primer blip (kind 4).
         assert_eq!(&buf[4..7], &[EXIT_X, EXIT_Y, BLIP_EXIT]);
-        // Las entidades de la plantilla S1: Imp (3.5,2.5), Imp (12.5,2.5), Barril (6.5,7.5).
-        assert_eq!(&buf[7..10], &[3.5, 2.5, BLIP_IMP]);
-        assert_eq!(&buf[10..13], &[12.5, 2.5, BLIP_IMP]);
-        assert_eq!(&buf[13..16], &[6.5, 7.5, BLIP_BARREL]);
+        // Plantilla S1 en orden de filas: Imp (12.5,6.5), Barril (11.5,8.5), Imp (12.5,8.5).
+        assert_eq!(&buf[7..10], &[12.5, 6.5, BLIP_IMP]);
+        assert_eq!(&buf[10..13], &[11.5, 8.5, BLIP_BARREL]);
+        assert_eq!(&buf[13..16], &[12.5, 8.5, BLIP_IMP]);
         assert_eq!(&buf[16..19], &[3.5, 8.5, BLIP_ORB]);
     }
 

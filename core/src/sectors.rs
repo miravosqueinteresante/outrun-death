@@ -1,16 +1,16 @@
 //! Sectores lineales A→B, muro de muerte, orbes, combo y puntuación.
 //!
 //! Cada run recorre `SECTORS_PER_RUN` plantillas 16×16 autoradas: se entra por
-//! el oeste `(1.5, 8.0)` mirando al este y se sale por la compuerta del este
-//! `(14.5, 8.0)`. Un muro de fuego avanza desde detrás y cada baja lo empuja
-//! hacia atrás: la sangre compra distancia.
+//! el oeste `(2.5, 8.5)` mirando al este y se sale por la compuerta del este
+//! `(14.5, 8.5)`. Un muro de fuego avanza desde detrás tras una gracia inicial y
+//! cada baja lo empuja hacia atrás: la sangre compra distancia.
 
 use crate::config::{
     COMBO_TIMEOUT_MS, DEATH_BURNED, EV_EXTRACT, EV_GAME_OVER, EV_HURT, EV_PICKUP,
     EV_SECTOR_CLEAR, EXIT_RADIUS, EXIT_X, EXIT_Y, HURT_FLASH_MS, MAP_SIZE, MAX_HP, ORB_HEAL,
     ORB_PICKUP_RADIUS, SCORE_BARREL, SCORE_EXTRACT, SCORE_EYE, SCORE_IMP, SCORE_SECTOR_CLEAR,
-    SECTORS_PER_RUN, START_X, START_Y, TIME_BONUS_LIMIT_DS, WALL_BASE_SPEED, WALL_KILL_MARGIN,
-    WALL_KILL_PUSHBACK, WALL_MIN_X, WALL_SPEED_PER_SECTOR, WALL_START_X,
+    SECTORS_PER_RUN, START_X, START_Y, TIME_BONUS_LIMIT_DS, WALL_BASE_SPEED, WALL_GRACE_MS,
+    WALL_KILL_MARGIN, WALL_KILL_PUSHBACK, WALL_MIN_X, WALL_SPEED_PER_SECTOR, WALL_START_X,
 };
 use crate::entities::EntityKind;
 use crate::map::Map;
@@ -39,13 +39,13 @@ pub const SECTOR_TEMPLATES: [SectorTemplate; SECTORS_PER_RUN as usize] = [
         rows: [
             "################",
             "#..............#",
-            "#..i........i..#",
+            "#..............#",
             "#..............#",
             "#....=....=....#",
             "#....=....=....#",
+            "#...........i..#",
             "#..............#",
-            "#.....b........#",
-            "#..............E",
+            "#..........bi..E",
             "#..............#",
             "#..............#",
             "#....=....=....#",
@@ -177,6 +177,7 @@ impl GameState {
         self.player.y = START_Y;
         self.player.angle = 0.0;
         self.wall_x = WALL_START_X;
+        self.wall_grace_ms = WALL_GRACE_MS;
     }
 
     pub fn sector_name(&self) -> &'static str {
@@ -192,6 +193,19 @@ impl GameState {
     /// Distancia del muro al jugador (celdas, ≥ 0).
     pub fn wall_distance(&self) -> f32 {
         (self.player.x - self.wall_x).max(0.0)
+    }
+
+    /// Tiempo estimado (ms) hasta que el muro alcance al jugador si no hay más
+    /// bajas: incluye la gracia restante y el avance a la velocidad del sector.
+    pub fn wall_eta_ms(&self) -> u32 {
+        let remaining = (self.player.x - WALL_KILL_MARGIN - self.wall_x).max(0.0);
+        let speed = self.wall_speed().max(f32::EPSILON);
+        let eta = self.wall_grace_ms as f32 + remaining / speed * 1000.0;
+        if eta >= u32::MAX as f32 {
+            u32::MAX
+        } else {
+            eta.round() as u32
+        }
     }
 
     /// Enemigos vivos ahora mismo.
@@ -213,7 +227,7 @@ impl GameState {
 
     /// Avanza tiempo, comprueba la salida (antes que el muro) y mueve el muro.
     /// Devuelve `true` si la run terminó o cambió de sector en este tick.
-    pub fn update_run(&mut self, dt_ms: u32, dt: f32) -> bool {
+    pub fn update_run(&mut self, dt_ms: u32) -> bool {
         self.run_time_ms = self.run_time_ms.saturating_add(dt_ms as u64);
 
         // 1) Salida: entrar en la zona de la compuerta gana al muro si coinciden.
@@ -222,8 +236,18 @@ impl GameState {
             return true;
         }
 
-        // 2) Muro: avanza, consume lo que queda detrás y quema si alcanza al jugador.
-        self.wall_x += self.wall_speed() * dt;
+        // 2) Muro: respeta la gracia inicial; después avanza, consume lo que queda
+        //    detrás y quema si alcanza al jugador.
+        let advance_ms = if self.wall_grace_ms > 0 {
+            let used = self.wall_grace_ms.min(dt_ms);
+            self.wall_grace_ms -= used;
+            dt_ms - used
+        } else {
+            dt_ms
+        };
+        if advance_ms > 0 {
+            self.wall_x += self.wall_speed() * (advance_ms as f32 / 1000.0);
+        }
         self.entities.retain(|e| e.alive && e.x >= self.wall_x);
         self.projectiles.retain(|p| p.alive && p.x >= self.wall_x);
         self.orbs.retain(|o| o.x >= self.wall_x);
@@ -415,10 +439,61 @@ mod tests {
         assert_eq!(s.sector, 1);
         assert_eq!(s.sector_name(), "ENTRY HALL");
         assert_eq!(s.wall_x, WALL_START_X);
+        assert_eq!(s.wall_grace_ms, WALL_GRACE_MS);
         assert_eq!((s.player.x, s.player.y, s.player.angle), (START_X, START_Y, 0.0));
         assert_eq!(s.entities.len(), 3); // 2 Imp + 1 Barril
         assert!(s.entities.iter().all(|e| e.alive));
         assert_eq!(s.elapsed_ds(), 0);
+    }
+
+    #[test]
+    fn sector_one_opens_with_configured_lane_encounter() {
+        let s = GameState::new(7);
+        let has = |kind: EntityKind, x: f32, y: f32| {
+            s.entities.iter().any(|e| {
+                e.kind == kind && (e.x - x).abs() < 1e-4 && (e.y - y).abs() < 1e-4
+            })
+        };
+        assert!(has(EntityKind::Barrel, 11.5, 8.5));
+        assert!(has(EntityKind::Imp, 12.5, 8.5));
+        assert!(has(EntityKind::Imp, 12.5, 6.5));
+        // Sin Imps en la fila 2: nada golpea al jugador en el primer segundo.
+        assert!(s.entities.iter().all(|e| e.y > 3.5), "nada de enemigos en la fila 2");
+    }
+
+    #[test]
+    fn straight_forward_clears_each_sector_without_snagging() {
+        for sector in 1..=SECTORS_PER_RUN {
+            let mut s = GameState::new(1);
+            s.load_sector(sector);
+            let mut reached = false;
+            for _ in 0..300 {
+                // Geometría pura: se retiran entidades para medir solo el atasco de paredes.
+                s.entities.clear();
+                s.update(
+                    InputFrame {
+                        move_y: 1.0,
+                        ..InputFrame::default()
+                    },
+                    16,
+                );
+                if sector < SECTORS_PER_RUN && s.sector == sector + 1 {
+                    reached = true;
+                    break;
+                }
+                if sector == SECTORS_PER_RUN && s.extracted {
+                    reached = true;
+                    break;
+                }
+                assert!(
+                    !s.game_over,
+                    "sector {sector} atasco en ({:.2},{:.2})",
+                    s.player.x,
+                    s.player.y
+                );
+            }
+            assert!(reached, "sector {sector} no llega a la salida en línea recta");
+        }
     }
 
     #[test]
@@ -464,35 +539,54 @@ mod tests {
     // ------------------------------------------------------------- Muro
 
     #[test]
-    fn wall_advances_at_sector_speed() {
+    fn wall_waits_grace_period_then_advances_at_sector_speed() {
         let mut s = GameState::new(1);
-        // Evitar que la salida o enemigos interfieran: jugador lejos de la salida.
-        let x0 = s.wall_x;
+        s.entities.clear();
         s.update(InputFrame::default(), 1000);
-        assert!((s.wall_x - (x0 + 0.65)).abs() < 1e-3, "wall_x={}", s.wall_x);
-        assert_eq!(s.wall_speed(), 0.65);
+        assert!((s.wall_x - WALL_START_X).abs() < 1e-6, "en gracia no avanza");
+        assert_eq!(s.wall_grace_ms, WALL_GRACE_MS - 1000);
+        s.update(InputFrame::default(), 1500);
+        assert!((s.wall_x - WALL_START_X).abs() < 1e-6);
+        assert_eq!(s.wall_grace_ms, 0);
+        s.update(InputFrame::default(), 1000);
+        assert!((s.wall_x - (WALL_START_X + 0.55)).abs() < 1e-3, "wall_x={}", s.wall_x);
+        assert!((s.wall_speed() - 0.55).abs() < 1e-6);
         s.load_sector(5);
-        assert!((s.wall_speed() - 0.97).abs() < 1e-4);
+        assert!((s.wall_speed() - 0.95).abs() < 1e-4);
+        assert_eq!(s.wall_grace_ms, WALL_GRACE_MS);
     }
 
     #[test]
-    fn kill_pushes_wall_back_and_clamps_at_minimum() {
+    fn idle_player_in_s1_dies_to_wall_after_six_seconds() {
         let mut s = GameState::new(1);
-        s.wall_x = 3.0;
+        s.entities.clear();
+        s.update(InputFrame::default(), 6045);
+        assert!(!s.game_over, "aún no debe arder: wall_x={}", s.wall_x);
+        assert!(s.wall_x < s.player.x - WALL_KILL_MARGIN);
+        s.update(InputFrame::default(), 1);
+        assert!(s.game_over);
+        assert_eq!(s.death_cause, DEATH_BURNED);
+        assert_eq!(s.run_time_ms, 6046);
+        assert_eq!(s.elapsed_ds(), 60);
+    }
+
+    #[test]
+    fn kill_pushes_wall_back_one_cell_and_clamps_at_minus_two() {
+        let mut s = GameState::new(1);
+        s.wall_x = 0.4;
         s.on_entity_killed(EntityKind::Imp, 9.5, 8.5);
-        assert!((s.wall_x - 2.25).abs() < 1e-4);
+        assert!((s.wall_x - (-0.6)).abs() < 1e-4, "wall_x={}", s.wall_x);
         s.on_entity_killed(EntityKind::Imp, 9.5, 8.5);
-        assert!((s.wall_x - 1.5).abs() < 1e-4);
-        s.on_entity_killed(EntityKind::Imp, 9.5, 8.5);
-        assert!((s.wall_x - 0.75).abs() < 1e-4);
+        assert!((s.wall_x - (-1.6)).abs() < 1e-4);
         s.on_entity_killed(EntityKind::Imp, 9.5, 8.5);
         assert_eq!(s.wall_x, WALL_MIN_X);
+        assert!((s.wall_x - (-2.0)).abs() < 1e-6);
     }
 
     #[test]
     fn wall_burns_player_and_sets_death_cause() {
         let mut s = GameState::new(1);
-        s.wall_x = s.player.x - 0.2; // a un tick de alcanzar
+        s.wall_x = s.player.x - 0.1; // dentro del margen letal
         s.update(InputFrame::default(), 100);
         assert!(s.game_over);
         assert_eq!(s.death_cause, DEATH_BURNED);
@@ -519,6 +613,7 @@ mod tests {
             alive: true,
             fire_cooldown_ms: 0,
             attack_cooldown_ms: 0,
+            acquire_ms: 0,
             hit_flash_ms: 0,
             anim_ms: 0,
         });
@@ -587,7 +682,7 @@ mod tests {
         assert_eq!(s.combo_timer_ms, COMBO_TIMEOUT_MS);
         assert_eq!(s.kills, 1);
         assert_eq!(s.orbs.len(), 1);
-        assert!((s.wall_x - 4.25).abs() < 1e-4);
+        assert!((s.wall_x - 4.0).abs() < 1e-4, "wall_x={}", s.wall_x);
 
         s.on_entity_killed(EntityKind::Imp, 6.5, 8.5);
         assert_eq!(s.combo, 2);

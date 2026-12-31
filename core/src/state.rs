@@ -3,7 +3,7 @@
 use crate::combat::{Particle, WeaponFeedback};
 use crate::config::{
     DEATH_KILLED, DEATH_NONE, MAX_HP, MAX_TURN_PER_FRAME, MOVE_SPEED, PLAYER_RADIUS, START_X,
-    START_Y, WALL_START_X,
+    START_Y, WALL_GRACE_MS, WALL_START_X,
 };
 use crate::entities::{Entity, Projectile};
 use crate::map::{move_with_slide, Map};
@@ -51,6 +51,8 @@ pub struct GameState {
     pub sector: u32,
     /// Plano del muro de muerte (avanza hacia +X; retrocede con cada baja).
     pub wall_x: f32,
+    /// Gracia restante antes de que el muro empiece a avanzar (ms).
+    pub wall_grace_ms: u32,
     /// Tiempo de run acumulado (ms); se congela al terminar.
     pub run_time_ms: u64,
     /// Bajas encadenadas en la ventana de combo (multiplicador = combo, mín 1).
@@ -87,6 +89,7 @@ impl GameState {
             events: Vec::new(),
             sector: 1,
             wall_x: WALL_START_X,
+            wall_grace_ms: WALL_GRACE_MS,
             run_time_ms: 0,
             combo: 0,
             combo_timer_ms: 0,
@@ -135,7 +138,7 @@ impl GameState {
         self.move_player(world_x * dist, world_y * dist);
 
         // Run: tiempo, salida (gana al muro) y avance del muro de muerte.
-        if self.update_run(dt_ms, dt) {
+        if self.update_run(dt_ms) {
             return;
         }
 
@@ -200,6 +203,7 @@ mod tests {
         assert!(!s.game_over && !s.extracted);
         assert_eq!(s.death_cause, DEATH_NONE);
         assert_eq!(s.elapsed_ds(), 0);
+        assert_eq!(s.wall_grace_ms, crate::config::WALL_GRACE_MS);
     }
 
     #[test]
