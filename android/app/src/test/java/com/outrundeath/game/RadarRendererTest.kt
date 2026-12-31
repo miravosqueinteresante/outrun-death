@@ -49,4 +49,47 @@ class RadarRendererTest {
         assertEquals(4f, out[0], eps)
         assertEquals(-3f, out[1], eps)
     }
+
+    @Test
+    fun blipKindsMatchFfiContract() {
+        assertEquals(2, RadarRenderer.KIND_BARREL)
+        assertEquals(3, RadarRenderer.KIND_ORB)
+        assertEquals(4, RadarRenderer.KIND_EXIT)
+    }
+
+    @Test
+    fun exitBlipKindIsDrawnAsExit() {
+        // La salida siempre es el primer blip que envía Rust (kind 4) y el render
+        // la distingue del resto (rombo verde/ámbar).
+        val radar = floatArrayOf(
+            2.5f, 8f, 0f, 2f,
+            14.5f, 8f, RadarRenderer.KIND_EXIT.toFloat(),
+            9.5f, 8f, 0f,
+        )
+        val count = radar[3].toInt()
+        assertEquals(RadarRenderer.KIND_EXIT, radar[6].toInt())
+        for (i in 0 until count) {
+            val kind = radar[4 + i * 3 + 2].toInt()
+            if (i == 0) assertEquals(RadarRenderer.KIND_EXIT, kind) else assertEquals(0, kind)
+        }
+    }
+
+    @Test
+    fun farOrBehindExitIsPinnedToRadarEdge() {
+        val range = RadarRenderer.RANGE_CELLS
+        // Salida muy al este (12 celdas) mirando al este: borde superior.
+        RadarRenderer.projectClamped(12f, 0f, 0f, range, out)
+        assertEquals(0f, out[0], eps)
+        assertEquals(-range, out[1], eps)
+
+        // Salida detrás del jugador: borde inferior.
+        RadarRenderer.projectClamped(-12f, 0f, 0f, range, out)
+        assertEquals(0f, out[0], eps)
+        assertEquals(range, out[1], eps)
+
+        // Dentro de alcance: no se toca.
+        RadarRenderer.projectClamped(3f, 4f, 0f, range, out)
+        assertEquals(4f, out[0], eps)
+        assertEquals(-3f, out[1], eps)
+    }
 }

@@ -5,21 +5,22 @@ class FrameInput {
     var moveX: Float = 0f
     var moveY: Float = 0f
     var turn: Float = 0f
-    var dash: Boolean = false
+    var fire: Boolean = false
 }
 
 /**
  * Estado de entrada compartido entre el hilo de UI (touch) y el hilo de render.
  *
- * `moveX`/`moveY` persisten mientras el joystick esté activo; `turn` y `dash`
- * son efímeros y se consumen una sola vez por frame.
+ * `moveX`/`moveY` y `fire` persisten mientras el joystick o el botón FIRE estén
+ * pulsados (sin auto-fire: al soltar FIRE deja de disparar); `turn` es efímero y
+ * se consume una sola vez por frame.
  */
 class InputState {
     private val lock = Any()
     private var moveX = 0f
     private var moveY = 0f
     private var turnAccum = 0f
-    private var dashQueued = false
+    private var firing = false
 
     fun setMove(x: Float, y: Float) {
         synchronized(lock) {
@@ -34,9 +35,10 @@ class InputState {
         }
     }
 
-    fun requestDash() {
+    /** Mantiene el disparo mientras el dedo siga sobre el botón FIRE. */
+    fun setFiring(firing: Boolean) {
         synchronized(lock) {
-            dashQueued = true
+            this.firing = firing
         }
     }
 
@@ -45,19 +47,18 @@ class InputState {
             moveX = 0f
             moveY = 0f
             turnAccum = 0f
-            dashQueued = false
+            firing = false
         }
     }
 
-    /** Copia la entrada a `out` y resetea lo efímero (turn/dash). */
+    /** Copia la entrada a `out` y resetea lo efímero (solo `turn`). */
     fun consume(out: FrameInput) {
         synchronized(lock) {
             out.moveX = moveX
             out.moveY = moveY
             out.turn = turnAccum
-            out.dash = dashQueued
+            out.fire = firing
             turnAccum = 0f
-            dashQueued = false
         }
     }
 }

@@ -4,16 +4,16 @@ import java.nio.ByteBuffer
 
 /**
  * Layout del snapshot de estado que escribe `GameBridge.nativeState(out)`.
- * Debe coincidir con `Session::hud_state` en `core/src/ffi.rs`.
+ * Debe coincidir con `Session::hud_state` en `core/src/ffi.rs` (contrato v0.2, 18 ints).
  */
 object StateIndex {
-    const val LEN = 13
-    const val WAVE = 0
+    const val LEN = 18
+    const val SECTOR = 0
     const val COMBO = 1
     const val COMBO_TIMER_MS = 2
     const val SCORE = 3
     const val HP = 4
-    const val DASH_COOLDOWN_MS = 5
+    const val FIRE_COOLDOWN_MS = 5
     const val GAME_OVER = 6
     const val KILLS = 7
     const val ENEMIES_ALIVE = 8
@@ -21,6 +21,18 @@ object StateIndex {
     const val RECOIL_MS = 10
     const val HIT_MARKER_MS = 11
     const val HURT_FLASH_MS = 12
+    const val EXTRACTED = 13
+    const val WALL_DIST_X100 = 14
+    const val EXIT_DIST_X100 = 15
+    const val ELAPSED_DS = 16
+    const val DEATH_CAUSE = 17
+}
+
+/** Causa de fin de run en `state[StateIndex.DEATH_CAUSE]`. */
+object DeathCause {
+    const val NONE = 0
+    const val KILLED = 1
+    const val BURNED = 2
 }
 
 /**
@@ -43,12 +55,12 @@ object GameBridge {
     /** Libera la sesión nativa; invalida cualquier `ByteBuffer` obtenido antes. */
     external fun nativeShutdown()
 
-    /** Avanza la simulación un paso: movimiento normalizado, giro y dash. */
+    /** Avanza la simulación un paso: movimiento normalizado, giro y disparo manual. */
     external fun nativeUpdate(
         moveX: Float,
         moveY: Float,
         turn: Float,
-        dash: Boolean,
+        fire: Boolean,
         dtMs: Int,
     )
 
@@ -61,21 +73,18 @@ object GameBridge {
      */
     external fun nativeFrameBuffer(): ByteBuffer?
 
-    /** Milisegundos restantes de cooldown del dash (0 = listo). */
-    external fun nativeDashCooldownMs(): Int
-
     /** Escribe el snapshot de HUD en `out` según [StateIndex]. Sin alocaciones. */
     external fun nativeState(out: IntArray)
 
     /**
      * Copia los códigos de evento `EV_*` del último frame a `out` (capacidad ≥ 32)
-     * y vacía la cola. Devuelve cuántos eventos escribió. Base de audio/hápticos (Task 14).
+     * y vacía la cola. Devuelve cuántos eventos escribió. Base de audio/hápticos.
      */
     external fun nativeDrainEvents(out: IntArray): Int
 
     /**
      * Minimapa: escribe [px, py, angle, count] + (x, y, kind) por blip en `radar`
-     * (capacidad ≥ 100) y devuelve `count`. Kind: 0=Imp, 1=Ojo, 2=Barril, 3=Orbe.
+     * (capacidad ≥ 100) y devuelve `count`. Kind: 0=Imp, 1=Ojo, 2=Barril, 3=Orbe, 4=Salida.
      */
     external fun nativeRadar(out: FloatArray): Int
 }

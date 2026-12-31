@@ -61,7 +61,22 @@ class InputMapperTest {
     }
 
     @Test
-    fun circleHitTestForDashButton() {
+    fun fireDragTurnsWithSameSensitivityAsSwipe() {
+        assertEquals(
+            InputMapper.turnRadians(64f),
+            InputMapper.fireDragTurn(64f),
+            eps,
+        )
+        assertEquals(
+            InputMapper.turnRadians(-25f),
+            InputMapper.fireDragTurn(-25f),
+            eps,
+        )
+        assertEquals(0f, InputMapper.fireDragTurn(0f), eps)
+    }
+
+    @Test
+    fun circleHitTestForFireButton() {
         assertTrue(InputMapper.isInsideCircle(100f, 100f, 100f, 100f, 40f))
         assertTrue(InputMapper.isInsideCircle(120f, 120f, 100f, 100f, 40f))
         assertFalse(InputMapper.isInsideCircle(140f, 141f, 100f, 100f, 40f))

@@ -12,7 +12,8 @@ class SfxGenTest {
     fun allSoundsHaveExpectedCountAndDurations() {
         val all = SfxGen.all()
         assertEquals(SfxGen.COUNT, all.size)
-        val expectedSamples = listOf(110, 55, 380, 170, 150, 140, 300, 520)
+        // shot, hit, explosion, hurt, pickup, sectorClear, gameOver, extract
+        val expectedSamples = listOf(110, 55, 380, 170, 140, 300, 520, 560)
             .map { SfxGen.SAMPLE_RATE * it / 1000 }
         for (i in 0 until SfxGen.COUNT) {
             assertEquals("sound $i", expectedSamples[i], all[i].size)
@@ -55,5 +56,15 @@ class SfxGenTest {
                 assertFalse("sonidos $i y $j idénticos", all[i].contentEquals(all[j]))
             }
         }
+    }
+
+    @Test
+    fun soundIndicesRemainUnique() {
+        val indices = listOf(
+            SfxGen.SHOT, SfxGen.HIT, SfxGen.EXPLOSION, SfxGen.HURT,
+            SfxGen.PICKUP, SfxGen.SECTOR_CLEAR, SfxGen.GAME_OVER, SfxGen.EXTRACT,
+        )
+        assertEquals(SfxGen.COUNT, indices.toSet().size)
+        assertEquals((0 until SfxGen.COUNT).toSet(), indices.toSet())
     }
 }

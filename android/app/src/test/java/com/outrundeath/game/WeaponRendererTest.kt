@@ -19,6 +19,33 @@ class WeaponRendererTest {
     }
 
     @Test
+    fun pumpStartsAndEndsAtRestWithFullTravelInBetween() {
+        // En reposo (sin cooldown) o recién disparado, la bomba está arriba.
+        assertEquals(0f, WeaponRenderer.pumpOffsetPx(0, 1000f), 1e-4f)
+        assertEquals(0f, WeaponRenderer.pumpOffsetPx(-10, 1000f), 1e-4f)
+        assertEquals(0f, WeaponRenderer.pumpOffsetPx(600, 1000f), 1e-4f)
+        assertEquals(0f, WeaponRenderer.pumpOffsetPx(9999, 1000f), 1e-4f)
+        // Los primeros 140 ms tras disparar son de retroceso, sin bombeo aún.
+        assertEquals(0f, WeaponRenderer.pumpOffsetPx(600 - 100, 1000f), 1e-4f)
+        // A mitad de bajada (240 ms): 50% del recorrido.
+        assertEquals(42.5f, WeaponRenderer.pumpOffsetPx(600 - 240, 1000f), 1e-2f)
+        // Fondo de la corredera a los 340 ms: 8,5% de la altura.
+        assertEquals(85f, WeaponRenderer.pumpOffsetPx(600 - 340, 1000f), 1e-2f)
+        // A mitad de subida (455 ms): de nuevo 50%.
+        assertEquals(42.5f, WeaponRenderer.pumpOffsetPx(600 - 455, 1000f), 1e-2f)
+        // Al final del bombeo (590 ms) ya está arriba.
+        assertEquals(0f, WeaponRenderer.pumpOffsetPx(600 - 590, 1000f), 1e-4f)
+    }
+
+    @Test
+    fun flashScalePulsesAndClamps() {
+        assertEquals(0.78f, WeaponRenderer.flashScale(0), 1e-4f)
+        assertEquals(0.94f, WeaponRenderer.flashScale(35), 1e-4f)
+        assertEquals(1.10f, WeaponRenderer.flashScale(70), 1e-4f)
+        assertEquals(1.10f, WeaponRenderer.flashScale(999), 1e-4f)
+    }
+
+    @Test
     fun hurtEdgeAlphaScalesAndClamps() {
         assertEquals(0, WeaponRenderer.hurtEdgeAlpha(0))
         assertEquals(0, WeaponRenderer.hurtEdgeAlpha(-5))
@@ -26,5 +53,14 @@ class WeaponRendererTest {
         assertEquals(110, WeaponRenderer.hurtEdgeAlpha(500))
         val mid = WeaponRenderer.hurtEdgeAlpha(65)
         assertTrue(mid in 50..60)
+    }
+
+    @Test
+    fun wallDangerAlphaRisesOnlyWithinDangerRadius() {
+        assertEquals(70, WeaponRenderer.wallDangerAlpha(0))
+        assertEquals(70, WeaponRenderer.wallDangerAlpha(-10))
+        assertEquals(35, WeaponRenderer.wallDangerAlpha(125))
+        assertEquals(0, WeaponRenderer.wallDangerAlpha(250))
+        assertEquals(0, WeaponRenderer.wallDangerAlpha(800))
     }
 }

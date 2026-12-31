@@ -19,10 +19,10 @@ object SfxGen {
     const val HIT = 1
     const val EXPLOSION = 2
     const val HURT = 3
-    const val DASH = 4
-    const val PICKUP = 5
-    const val WAVE = 6
-    const val GAME_OVER = 7
+    const val PICKUP = 4
+    const val SECTOR_CLEAR = 5
+    const val GAME_OVER = 6
+    const val EXTRACT = 7
     const val COUNT = 8
 
     private const val TAU = 2.0 * PI
@@ -33,10 +33,10 @@ object SfxGen {
         hit(),
         explosion(),
         hurt(),
-        dash(),
         pickup(),
-        wave(),
+        sectorClear(),
         gameOver(),
+        extract(),
     )
 
     /** Escopetazo (~110 ms): ráfaga de ruido + golpe grave que decae rápido. */
@@ -71,22 +71,14 @@ object SfxGen {
         saw * exp(-t / 0.070) * 0.70 + nz * 0.25 * exp(-t / 0.020)
     }
 
-    /** Dash (~150 ms): whoosh de ruido + barrido ascendente con envolvente en campana. */
-    fun dash(): ShortArray = synth(150, 0xE1, 0.60) { t, nz, low ->
-        val env = sin(PI * t / 0.150)
-        val sweepFreq = 280.0 + 520.0 * (t / 0.150)
-        val sweep = sin(TAU * sweepFreq * t)
-        nz * 0.25 * env + low * 0.35 * env + sweep * 0.45 * env
-    }
-
     /** Orbe recogido (~140 ms): blip ascendente brillante. */
     fun pickup(): ShortArray = synth(140, 0x1B, 0.50) { t, _, _ ->
         val freq = 660.0 + 520.0 * (t / 0.140)
         sin(TAU * freq * t) * exp(-t / 0.060)
     }
 
-    /** Nueva oleada (~300 ms): dos notas (C5 → G5). */
-    fun wave(): ShortArray = synth(300, 0x2D, 0.45) { t, _, _ ->
+    /** Sector superado (~300 ms): dos notas ascendentes (C5 → G5). */
+    fun sectorClear(): ShortArray = synth(300, 0x2D, 0.45) { t, _, _ ->
         if (t < 0.11) {
             sin(TAU * 523.25 * t) * exp(-t / 0.100)
         } else {
@@ -102,6 +94,33 @@ object SfxGen {
         val saw = 2.0 * phase - 1.0
         val env = exp(-t / 0.220)
         saw * 0.65 * env + sin(TAU * freq * t) * 0.30 * env
+    }
+
+    /** Extracción (~560 ms): fanfarria ascendente de cuatro notas (C5-E5-G5-C6). */
+    fun extract(): ShortArray = synth(560, 0x5B, 0.50) { t, _, _ ->
+        val note: Double
+        val start: Double
+        when {
+            t < 0.13 -> {
+                note = 523.25
+                start = 0.0
+            }
+            t < 0.26 -> {
+                note = 659.25
+                start = 0.13
+            }
+            t < 0.39 -> {
+                note = 783.99
+                start = 0.26
+            }
+            else -> {
+                note = 1046.50
+                start = 0.39
+            }
+        }
+        val tt = t - start
+        val env = min(1.0, tt / 0.006) * exp(-tt / 0.16)
+        sin(TAU * note * tt) * env
     }
 
     /**

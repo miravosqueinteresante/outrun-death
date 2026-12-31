@@ -1,6 +1,6 @@
 // Genera los SVG de la landing (wordmark pixel-art, sprites y favicon).
 // Uso: node site/tools/generate-assets.mjs
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -50,33 +50,59 @@ ${wordRects("DEATH", { x0: 40, y0: 110, px: 12, color: "#E53935" })}
 `;
 writeFileSync(join(outDir, "wordmark.svg"), wordmark);
 
-// --- Sprites fieles a core/src/raycast.rs --------------------------------------
-const SPRITE_PALETTES = {
-  imp: { R: "#E53935", D: "#8C201E", Y: "#FFD54F" },
-  eye: { Y: "#FFD54F", P: "#181010" },
-  barrel: { O: "#FF6D00", Y: "#FFB74D" },
-  orb: { G: "#50FF78", W: "#FFFFFF" },
+// --- Sprites fieles al pixel-art 24×24 de core/src/sprite_data.rs ---------------
+// Se leen los datos Rust generados por core/tools/spritegen.mjs (misma fuente que
+// usa el render) y se emiten como SVG con rects fusionados por fila.
+const spriteData = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "..", "..", "core", "src", "sprite_data.rs"),
+  "utf8",
+);
+
+const palette = [...spriteData.matchAll(/\[(\d+), (\d+), (\d+)\], \/\/ \d+/g)].map(
+  ([, r, g, b]) => `#${[r, g, b].map((n) => Number(n).toString(16).padStart(2, "0")).join("")}`,
+);
+
+/** Extrae el primer `Sprite { size, pixels }` de una constante de sprite_data.rs. */
+function readSprite(constName) {
+  const decl = spriteData.match(new RegExp(`pub const ${constName}[^=]*=([^;]+);`));
+  if (!decl) throw new Error(`sprite no encontrado: ${constName}`);
+  const size = Number(decl[1].match(/size: (\d+)/)[1]);
+  const pixels = decl[1]
+    .match(/pixels: &\[([^\]]+)\]/)[1]
+    .split(",")
+    .filter((s) => s.trim() !== "")
+    .map(Number);
+  return { size, pixels };
+}
+
+function spriteSvg(size, pixels) {
+  const rects = [];
+  for (let y = 0; y < size; y++) {
+    let x = 0;
+    while (x < size) {
+      const c = pixels[y * size + x];
+      if (c === 0) {
+        x++;
+        continue;
+      }
+      let len = 1;
+      while (x + len < size && pixels[y * size + x + len] === c) len++;
+      rects.push(`<rect x="${x}" y="${y}" width="${len}" height="1" fill="${palette[c]}"/>`);
+      x += len;
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="sprite">${rects.join("")}</svg>\n`;
+}
+
+const SPRITES = {
+  imp: "IMP_FRAMES",
+  eye: "EYE_FRAMES",
+  barrel: "BARREL_FRAMES",
+  orb: "ORB_PATTERN",
 };
-const SPRITE_PATTERNS = {
-  imp: ["R......R", "RR....RR", "RRRRRRRR", "RYYRRYYR", "RRRRRRRR", ".RRRRRR.", ".RD..DR.", ".RR..RR."],
-  eye: ["..YYYY..", ".YYYYYY.", "YYYYYYYY", "YYYPPYYY", "YYYPPYYY", "YYYPPYYY", ".YYYYYY.", "..YYYY.."],
-  barrel: ["..OOOO..", ".OYYYYO.", ".OOOOOO.", ".OYYYYO.", ".OOOOOO.", ".OYYYYO.", ".OOOOOO.", "..OOOO.."],
-  orb: [".GG.", "GWWG", "GWWG", ".GG."],
-};
-for (const [name, rows] of Object.entries(SPRITE_PATTERNS)) {
-  const size = rows.length;
-  const palette = SPRITE_PALETTES[name];
-  const rects = rows
-    .flatMap((row, y) =>
-      [...row].map((ch, x) =>
-        palette[ch]
-          ? `<rect x="${x}" y="${y}" width="1" height="1" fill="${palette[ch]}"/>`
-          : "",
-      ),
-    )
-    .join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="${name}">${rects}</svg>\n`;
-  writeFileSync(join(outDir, `sprite-${name}.svg`), svg);
+for (const [name, constName] of Object.entries(SPRITES)) {
+  const { size, pixels } = readSprite(constName);
+  writeFileSync(join(outDir, `sprite-${name}.svg`), spriteSvg(size, pixels));
 }
 
 // --- Favicon: tres cuchilladas rojas/naranjas sobre negro -----------------------

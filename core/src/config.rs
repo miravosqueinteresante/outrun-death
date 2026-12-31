@@ -1,6 +1,6 @@
-//! Constantes de balance y configuración del juego.
+//! Constantes de balance y configuración — Outrun Death v0.2 «Fuga con muro de muerte».
 
-/// Lado de la arena en celdas (16x16).
+/// Lado del mapa en celdas (16×16 por sector).
 pub const MAP_SIZE: usize = 16;
 
 /// Resolución interna del framebuffer (16:9). Se escala en Android.
@@ -19,16 +19,43 @@ pub const MOVE_SPEED: f32 = 3.2;
 /// Giro máximo por frame (radianes): ~28° a 60 fps, salvaguarda ante saltos de input.
 pub const MAX_TURN_PER_FRAME: f32 = 0.5;
 
-/// Dash: multiplicador de velocidad, duración y cooldown.
-pub const DASH_SPEED: f32 = 9.0;
-pub const DASH_DURATION_MS: u32 = 130;
-pub const DASH_COOLDOWN_MS: u32 = 900;
-
 /// Vida máxima del jugador.
 pub const MAX_HP: i32 = 100;
 
-/// Tiempo máximo sin bajas antes de resetear el combo.
-pub const COMBO_TIMEOUT_MS: u32 = 3000;
+// --- Run y sectores ------------------------------------------------------------
+
+/// Sectores por run (A → B). Tras el último se extrae.
+pub const SECTORS_PER_RUN: u32 = 5;
+/// Entrada de cada sector (oeste, mirando al este). Deja ~3 s de margen ante el muro.
+pub const START_X: f32 = 2.5;
+pub const START_Y: f32 = 8.0;
+/// Zona de salida (frente a la compuerta del este).
+pub const EXIT_X: f32 = 14.5;
+pub const EXIT_Y: f32 = 8.0;
+pub const EXIT_RADIUS: f32 = 0.65;
+
+// --- Muro de muerte ------------------------------------------------------------
+
+/// Posición inicial del muro al empezar un sector (detrás del jugador).
+pub const WALL_START_X: f32 = 0.4;
+/// Límite inferior al que puede retroceder empujado por bajas.
+pub const WALL_MIN_X: f32 = 0.4;
+/// Velocidad base (celdas/s); crece por sector (0,65 → 0,97 en 5 sectores).
+pub const WALL_BASE_SPEED: f32 = 0.65;
+pub const WALL_SPEED_PER_SECTOR: f32 = 0.08;
+/// Retroceso del muro por cada baja (celdas).
+pub const WALL_KILL_PUSHBACK: f32 = 0.75;
+/// El muro quema al jugador cuando `wall_x >= player.x - WALL_KILL_MARGIN`.
+pub const WALL_KILL_MARGIN: f32 = 0.15;
+
+// --- Tiles del mapa ------------------------------------------------------------
+
+pub const TILE_FLOOR: u8 = 0;
+pub const TILE_PANEL: u8 = 1;
+pub const TILE_BRICK: u8 = 2;
+pub const TILE_HAZARD: u8 = 3;
+pub const TILE_GATE: u8 = 4;
+pub const TILE_COUNT: usize = 5;
 
 // --- Entidades -----------------------------------------------------------------
 
@@ -49,6 +76,8 @@ pub const EYE_FIRE_INTERVAL_MS: u32 = 2200;
 pub const EYE_RETRY_MS: u32 = 250;
 pub const EYE_INITIAL_DELAY_MIN_MS: u32 = 800;
 pub const EYE_INITIAL_DELAY_SPAN_MS: u32 = 1200;
+/// El sprite del Ojo muestra la pose de «carga» cuando su cooldown es menor.
+pub const EYE_CHARGE_MS: u32 = 300;
 
 /// Proyectiles del Ojo.
 pub const EYE_PROJECTILE_SPEED: f32 = 2.2;
@@ -65,55 +94,29 @@ pub const BARREL_EXPLOSION_DAMAGE: i32 = 45;
 /// Milisegundos que una entidad se ve en blanco tras recibir daño.
 pub const HIT_FLASH_MS: u32 = 90;
 
-/// Escopeta (hitscan): alcance máximo, daño por disparo y cadencia del auto-fire.
-pub const SHOTGUN_RANGE: f32 = 24.0;
-pub const SHOTGUN_DAMAGE: i32 = 12;
-pub const SHOTGUN_COOLDOWN_MS: u32 = 280;
+// --- Escopeta manual (hitscan con perdigones) ------------------------------------
 
-// --- Feedback del arma y partículas ---------------------------------------------
+/// Cadencia / tiempo de bombeo entre disparos.
+pub const SHOTGUN_COOLDOWN_MS: u32 = 600;
+/// Alcance máximo de cada perdigón (celdas).
+pub const SHOTGUN_RANGE: f32 = 14.0;
+/// Daño por perdigón (5 perdigones ⇒ 30 como máximo).
+pub const SHOTGUN_PELLET_DAMAGE: i32 = 6;
+/// Desviación de los 5 perdigones: -6°, -3°, 0°, +3°, +6°.
+pub const SHOTGUN_PELLET_ANGLES: [f32; 5] = [
+    -0.104_719_76,
+    -0.052_359_88,
+    0.0,
+    0.052_359_88,
+    0.104_719_76,
+];
+/// Radio de impacto = radio de la entidad × este factor.
+pub const SHOTGUN_HIT_RADIUS_SCALE: f32 = 1.15;
 
-/// Duración del fogonazo en pantalla tras disparar.
-pub const SHOT_FLASH_MS: u32 = 70;
-/// Duración del retroceso del viewmodel.
-pub const SHOT_RECOIL_MS: u32 = 170;
-/// Duración del hit marker en el centro.
-pub const HIT_MARKER_MS: u32 = 100;
-/// Duración del flash rojo de daño recibido.
-pub const HURT_FLASH_MS: u32 = 130;
+// --- Combo, score, orbes y rango -------------------------------------------------
 
-/// Chispas por impacto y por explosión.
-pub const PARTICLE_COUNT_HIT: u32 = 6;
-pub const PARTICLE_COUNT_EXPLOSION: u32 = 18;
-pub const PARTICLE_SPEED_MIN: f32 = 1.5;
-pub const PARTICLE_SPEED_MAX: f32 = 3.5;
-pub const PARTICLE_TTL_MIN_MS: u32 = 140;
-pub const PARTICLE_TTL_MAX_MS: u32 = 320;
-/// Tamaño en celdas de una chispa (billboard 2×2).
-pub const PARTICLE_WORLD_SIZE: f32 = 0.075;
-
-// --- Eventos para la capa Android (audio/hápticos en Task 14) -------------------
-
-pub const EV_SHOT: u8 = 1;
-pub const EV_HIT: u8 = 2;
-pub const EV_EXPLOSION: u8 = 3;
-pub const EV_HURT: u8 = 4;
-pub const EV_DASH: u8 = 5;
-pub const EV_PICKUP: u8 = 6;
-pub const EV_GAME_OVER: u8 = 7;
-pub const EV_WAVE: u8 = 8;
-
-// --- Oleadas, combo, score y orbes ----------------------------------------------
-
-/// Intervalo entre spawns dentro de una oleada.
-pub const SPAWN_INTERVAL_MS: u32 = 650;
-/// Pausa inicial de la oleada antes del primer spawn.
-pub const WAVE_FIRST_SPAWN_DELAY_MS: u32 = 600;
-/// Intermisión al despejar una oleada antes de la siguiente.
-pub const WAVE_INTERMISSION_MS: u32 = 1500;
-/// Distancia mínima al jugador para elegir celda de spawn.
-pub const MIN_SPAWN_DISTANCE: f32 = 3.5;
-/// Intentos de rejection sampling para encontrar celda libre.
-pub const SPAWN_ATTEMPTS: u32 = 64;
+/// Tiempo máximo sin bajas antes de resetear el combo.
+pub const COMBO_TIMEOUT_MS: u32 = 3000;
 
 /// Curación de cada orbe de energía.
 pub const ORB_HEAL: i32 = 8;
@@ -126,3 +129,55 @@ pub const ORB_PICKUP_RADIUS: f32 = 0.55;
 pub const SCORE_IMP: u32 = 100;
 pub const SCORE_EYE: u32 = 150;
 pub const SCORE_BARREL: u32 = 75;
+/// Bonus al entrar en un sector nuevo.
+pub const SCORE_SECTOR_CLEAR: u32 = 500;
+/// Bonus fijo por completar la extracción.
+pub const SCORE_EXTRACT: u32 = 1000;
+/// Límite del bonus de tiempo: 90,0 s en décimas de segundo.
+pub const TIME_BONUS_LIMIT_DS: u32 = 900;
+
+/// Causa de fin de run (para la pantalla de derrota).
+pub const DEATH_NONE: u8 = 0;
+pub const DEATH_KILLED: u8 = 1;
+pub const DEATH_BURNED: u8 = 2;
+
+// --- Feedback del arma y partículas ---------------------------------------------
+
+/// Duración del fogonazo en pantalla tras disparar.
+pub const SHOT_FLASH_MS: u32 = 70;
+/// Duración del retroceso del viewmodel.
+pub const SHOT_RECOIL_MS: u32 = 170;
+/// Duración del bombeo visual de la corredera (coincide con la cadencia).
+pub const SHOT_PUMP_MS: u32 = SHOTGUN_COOLDOWN_MS;
+/// Duración del hit marker en el centro.
+pub const HIT_MARKER_MS: u32 = 100;
+/// Duración del flash rojo de daño recibido.
+pub const HURT_FLASH_MS: u32 = 130;
+
+/// Chispas por perdigón que impacta, por muerte y por explosión.
+pub const PARTICLE_COUNT_HIT: u32 = 3;
+pub const PARTICLE_COUNT_DEATH: u32 = 10;
+pub const PARTICLE_COUNT_EXPLOSION: u32 = 18;
+pub const PARTICLE_SPEED_MIN: f32 = 1.5;
+pub const PARTICLE_SPEED_MAX: f32 = 3.5;
+pub const PARTICLE_TTL_MIN_MS: u32 = 140;
+pub const PARTICLE_TTL_MAX_MS: u32 = 320;
+/// Tamaño en celdas de una chispa (billboard 2×2).
+pub const PARTICLE_WORLD_SIZE: f32 = 0.075;
+
+/// Especies de partícula (color en el render).
+pub const PK_SPARK: u8 = 0;
+pub const PK_BLOOD: u8 = 1;
+pub const PK_EMBER: u8 = 2;
+pub const PK_PLASMA: u8 = 3;
+
+// --- Eventos para la capa Android ------------------------------------------------
+
+pub const EV_SHOT: u8 = 1;
+pub const EV_HIT: u8 = 2;
+pub const EV_EXPLOSION: u8 = 3;
+pub const EV_HURT: u8 = 4;
+pub const EV_PICKUP: u8 = 5;
+pub const EV_SECTOR_CLEAR: u8 = 6;
+pub const EV_GAME_OVER: u8 = 7;
+pub const EV_EXTRACT: u8 = 8;

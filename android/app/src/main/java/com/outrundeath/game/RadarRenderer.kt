@@ -15,6 +15,7 @@ import kotlin.math.sin
  * Minimapa radar circular (abajo, a la izquierda del arma para no tapar la escopeta):
  * - Jugador en el centro: triángulo verde apuntando hacia arriba (= hacia donde mira).
  * - Enemigos (Imp/Ojo) en rojo, barriles en naranja, orbes en verde claro.
+ * - Salida (kind 4): rombo verde con borde ámbar; se fija al borde si queda lejos.
  * - Alcance [RANGE_CELLS]; los blips más lejanos se fijan al borde del radar.
  *
  * Datos desde Rust vía `GameBridge.nativeRadar(radar)`:
@@ -49,6 +50,14 @@ class RadarRenderer {
         style = Paint.Style.FILL
         color = Color.rgb(96, 230, 140)
     }
+    private val exitPaint = Paint().apply {
+        style = Paint.Style.FILL
+        color = Color.rgb(45, 255, 138)
+    }
+    private val exitOutlinePaint = Paint().apply {
+        style = Paint.Style.STROKE
+        color = Color.rgb(255, 176, 32)
+    }
     private val playerPaint = Paint().apply {
         style = Paint.Style.FILL
         color = Color.rgb(0, 255, 120)
@@ -58,9 +67,11 @@ class RadarRenderer {
         color = Color.rgb(6, 14, 10)
     }
     private val playerPath = Path()
+    private val exitPath = Path()
 
     private var baseBitmap: Bitmap? = null
     private var baseSize = 0
+    private val scratch = FloatArray(2)
 
     fun draw(canvas: Canvas, radar: FloatArray, cx: Float, cy: Float, radius: Float, h: Float) {
         val rimStroke = max(2f, h * 0.008f)
@@ -76,27 +87,44 @@ class RadarRenderer {
         val sinA = sin(angle.toDouble())
         val scale = radius / RANGE_CELLS
         val blipPx = h * 0.0115f
+        var hasExit = false
+        var exitBx = 0f
+        var exitBy = 0f
 
         for (i in 0 until count) {
             val baseIdx = 4 + i * 3
             val dx = radar[baseIdx] - px
             val dy = radar[baseIdx + 1] - py
             val kind = radar[baseIdx + 2].toInt()
-            var forward = dx * cosA + dy * sinA
-            var right = -dx * sinA + dy * cosA
-            val dist = hypot(forward, right)
-            if (dist > RANGE_CELLS) {
-                val k = RANGE_CELLS / dist
-                forward *= k
-                right *= k
-            }
-            val bx = cx + (right * scale).toFloat()
-            val by = cy - (forward * scale).toFloat()
+            val forward = (dx * cosA + dy * sinA).toFloat()
+            val right = (-dx * sinA + dy * cosA).toFloat()
+            clampToRange(forward, right, RANGE_CELLS, scratch)
+            val bx = cx + scratch[0] * scale
+            val by = cy + scratch[1] * scale
             when (kind) {
+                KIND_EXIT -> {
+                    // La salida se dibuja al final para que ningún blip la tape.
+                    hasExit = true
+                    exitBx = bx
+                    exitBy = by
+                }
                 KIND_BARREL -> canvas.drawCircle(bx, by, blipPx * 1.15f, barrelPaint)
                 KIND_ORB -> canvas.drawCircle(bx, by, blipPx * 0.70f, orbPaint)
                 else -> canvas.drawCircle(bx, by, blipPx, enemyPaint)
             }
+        }
+
+        if (hasExit) {
+            val s = blipPx * 1.65f
+            exitPath.reset()
+            exitPath.moveTo(exitBx, exitBy - s)
+            exitPath.lineTo(exitBx + s * 0.82f, exitBy)
+            exitPath.lineTo(exitBx, exitBy + s)
+            exitPath.lineTo(exitBx - s * 0.82f, exitBy)
+            exitPath.close()
+            canvas.drawPath(exitPath, exitPaint)
+            exitOutlinePaint.strokeWidth = max(2f, h * 0.003f)
+            canvas.drawPath(exitPath, exitOutlinePaint)
         }
     }
 
@@ -140,8 +168,9 @@ class RadarRenderer {
     companion object {
         const val RANGE_CELLS = 9f
         const val MAX_BLIPS = 32
-        private const val KIND_BARREL = 2
-        private const val KIND_ORB = 3
+        const val KIND_BARREL = 2
+        const val KIND_ORB = 3
+        const val KIND_EXIT = 4
 
         /**
          * Proyecta un desplazamiento relativo al jugador (dx, dy en celdas) al marco
@@ -154,6 +183,38 @@ class RadarRenderer {
             val right = -dx * sinA + dy * cosA
             out[0] = right.toFloat()
             out[1] = (-forward).toFloat()
+        }
+
+        /** Proyecta y fija la distancia a `rangeCells` (los blips lejanos quedan en el borde). */
+        fun projectClamped(
+            dx: Float,
+            dy: Float,
+            angleRad: Float,
+            rangeCells: Float,
+            out: FloatArray,
+        ) {
+            project(dx, dy, angleRad, out)
+            clampScreenVector(out[0], -out[1], rangeCells, out)
+        }
+
+        /**
+         * Fija (right, forward) al radio `rangeCells` y escribe en `out`
+         * `[derecha, arriba]` del radar.
+         */
+        fun clampToRange(forward: Float, right: Float, rangeCells: Float, out: FloatArray) {
+            clampScreenVector(right, forward, rangeCells, out)
+        }
+
+        private fun clampScreenVector(right: Float, forward: Float, rangeCells: Float, out: FloatArray) {
+            val dist = hypot(forward, right)
+            if (dist > rangeCells && dist > 1e-6f) {
+                val k = rangeCells / dist
+                out[0] = right * k
+                out[1] = -forward * k
+            } else {
+                out[0] = right
+                out[1] = -forward
+            }
         }
     }
 }

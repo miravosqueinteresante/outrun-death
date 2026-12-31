@@ -48,7 +48,10 @@ object InputMapper {
     /** Giro en radianes para un delta horizontal de swipe (derecha = girar a la derecha). */
     fun turnRadians(dxPx: Float): Float = dxPx * TURN_RAD_PER_PX
 
-    /** Hit-test de un punto contra un círculo (botón DASH). */
+    /** Giro durante fire-and-drag: el arrastre del dedo sobre FIRE gira con la misma sensibilidad. */
+    fun fireDragTurn(dxPx: Float): Float = turnRadians(dxPx)
+
+    /** Hit-test de un punto contra un círculo (botón FIRE). */
     fun isInsideCircle(x: Float, y: Float, cx: Float, cy: Float, radiusPx: Float): Boolean {
         val dx = x - cx
         val dy = y - cy

@@ -26,13 +26,14 @@ import kotlin.math.roundToInt
  * Kotlin lo copia a un [Bitmap] (sin alocaciones por frame) y lo escala
  * nearest-neighbor en el [Canvas] de la superficie, preservando 16:9.
  *
- * Controles:
+ * Controles v0.2:
  * - Mitad izquierda: joystick flotante (movimiento + strafe).
- * - Mitad derecha: swipe horizontal para girar (radianes directos).
- * - Botón inferior derecho `DASH` con cooldown visible.
- *
- * Con `game_over`, cualquier toque reinicia la partida en el siguiente frame
- * (el reinicio se ejecuta en el hilo de render, dueño del `ByteBuffer` nativo).
+ * - Botón inferior derecho `FIRE`: mantener pulsado dispara; soltar deja de disparar
+ *   (sin auto-fire). Arrastrar ese mismo dedo mientras se mantiene FIRE gira la cámara
+ *   (fire-and-drag); un swipe en la mitad derecha o un tercer dedo también giran.
+ * - Al terminar la run (extracción o derrota), cualquier toque reinicia en el
+ *   siguiente frame con semilla nueva (el reinicio se ejecuta en el hilo de render,
+ *   dueño del `ByteBuffer` nativo).
  */
 class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
 
@@ -49,6 +50,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     private val inputState = InputState()
     private val frameInput = FrameInput()
     private val feedback = FeedbackDispatcher(context)
+    private val scoreStore = ScoreStore(context)
     private val stateArray = IntArray(StateIndex.LEN)
     private val eventBuffer = IntArray(MAX_EVENTS_PER_FRAME)
     private val radarBuffer = FloatArray(RADAR_FLOATS)
@@ -66,34 +68,39 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         color = Color.argb(170, 229, 57, 53)
     }
 
-    private val dashReadyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val fireReadyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.argb(235, 229, 57, 53)
+        color = Color.argb(232, 198, 48, 36)
     }
 
-    private val dashCooldownPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val fireActivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.argb(150, 20, 20, 26)
+        color = Color.argb(250, 255, 122, 32)
     }
 
-    private val dashRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val fireCooldownPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(205, 96, 34, 28)
+    }
+
+    private val fireRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = Color.argb(150, 255, 255, 255)
+        color = Color.argb(170, 255, 255, 255)
     }
 
-    private val dashTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val fireTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         color = Color.WHITE
     }
 
-    private val dashArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val fireArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
-        color = Color.rgb(255, 109, 0)
+        color = Color.rgb(255, 176, 32)
     }
 
-    private val dashArcRect = RectF()
+    private val fireArcRect = RectF()
 
     @Volatile
     private var running = false
@@ -101,7 +108,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     /** Escrito por el hilo de render, leído por el hilo de UI para el reinicio. */
     @Volatile
-    private var gameOver = false
+    private var runEnded = false
 
     @Volatile
     private var restartRequested = false
@@ -109,8 +116,13 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     /** Semilla distinta por run (el núcleo sigue siendo determinista por semilla). */
     private var runIndex = 0
 
+    // Récord local y estado de fin de run (solo hilo de render).
+    private var bestScore = scoreStore.loadBest()
+    private var newBest = false
+    private var runSubmitted = false
+
     // Punteros táctiles activos: escritos en el hilo de UI, leídos en el hilo de render
-    // para dibujar el joystick.
+    // para dibujar el joystick y el estado del botón FIRE.
     @Volatile
     private var joyPointerId = MotionEvent.INVALID_POINTER_ID
 
@@ -128,7 +140,8 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     private var turnPointerId = MotionEvent.INVALID_POINTER_ID
     private var turnLastX = 0f
-    private var dashPointerId = MotionEvent.INVALID_POINTER_ID
+    private var firePointerId = MotionEvent.INVALID_POINTER_ID
+    private var fireLastX = 0f
 
     init {
         holder.addCallback(this)
@@ -144,7 +157,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     override fun surfaceCreated(holder: SurfaceHolder) {
         Log.i(TAG, "surfaceCreated; core v${coreVersion()}")
         releaseAllPointers()
-        gameOver = false
+        runEnded = false
         restartRequested = false
         running = true
         renderThread = Thread({ renderLoop(holder) }, "OutrunRender").also { it.start() }
@@ -186,6 +199,8 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                     Log.e(TAG, "nativeFrameBuffer() devolvió null")
                     return
                 }
+            runSubmitted = false
+            newBest = false
             Log.i(TAG, "run started seed=${seedForRun(runIndex)}")
             feedback.start()
 
@@ -214,7 +229,9 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                     }
                     frameBuffer = restartedBuffer
                     inputState.reset()
-                    gameOver = false
+                    runEnded = false
+                    runSubmitted = false
+                    newBest = false
                     Log.i(TAG, "run restarted seed=$seed")
                 }
 
@@ -228,7 +245,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                     frameInput.moveX,
                     frameInput.moveY,
                     frameInput.turn,
-                    frameInput.dash,
+                    frameInput.fire,
                     dtMs,
                 )
                 GameBridge.nativeRender()
@@ -238,7 +255,15 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 GameBridge.nativeState(stateArray)
                 val eventCount = GameBridge.nativeDrainEvents(eventBuffer)
                 GameBridge.nativeRadar(radarBuffer)
-                gameOver = stateArray[StateIndex.GAME_OVER] != 0
+                val ended = stateArray[StateIndex.GAME_OVER] != 0 ||
+                    stateArray[StateIndex.EXTRACTED] != 0
+                runEnded = ended
+                if (ended && !runSubmitted) {
+                    runSubmitted = true
+                    val score = stateArray[StateIndex.SCORE]
+                    newBest = scoreStore.submit(score)
+                    if (score > bestScore) bestScore = score
+                }
                 for (i in 0 until eventCount) feedback.post(eventBuffer[i])
                 val afterNative = System.nanoTime()
                 val canvas = lockCanvasSafely(holder)
@@ -265,18 +290,19 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                         String.format(
                             Locale.US,
                             "fps=%.1f avg=%.2fms (rust=%.2fms copy=%.2fms draw=%.2fms) worst=%.2fms " +
-                                "| wave=%d combo=%d score=%d hp=%d kills=%d",
+                                "| sector=%d score=%d hp=%d kills=%d wall=%.1f t=%.1fs",
                             fpsFrames / seconds,
                             sumFrameMs / fpsFrames,
                             sumRustMs / fpsFrames,
                             sumCopyMs / fpsFrames,
                             sumDrawMs / fpsFrames,
                             worstFrameMs,
-                            stateArray[StateIndex.WAVE],
-                            stateArray[StateIndex.COMBO],
+                            stateArray[StateIndex.SECTOR],
                             stateArray[StateIndex.SCORE],
                             stateArray[StateIndex.HP],
                             stateArray[StateIndex.KILLS],
+                            stateArray[StateIndex.WALL_DIST_X100] / 100f,
+                            stateArray[StateIndex.ELAPSED_DS] / 10f,
                         ),
                     )
                     fpsFrames = 0
@@ -302,7 +328,7 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             Log.e(TAG, "render loop falló", t)
         } finally {
             inputState.reset()
-            gameOver = false
+            runEnded = false
             feedback.stop()
             GameBridge.nativeShutdown()
         }
@@ -325,9 +351,10 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     private fun drawFrame(canvas: Canvas, state: IntArray) {
         val cw = canvas.width
         val ch = canvas.height
-        if (state[StateIndex.GAME_OVER] != 0) {
-            // El overlay opaco de GAME OVER cubre toda la pantalla: no hace falta limpiar.
-            hud.draw(canvas, state)
+        val ended = state[StateIndex.GAME_OVER] != 0 || state[StateIndex.EXTRACTED] != 0
+        if (ended) {
+            // El overlay opaco de fin de run cubre toda la pantalla: no hace falta limpiar.
+            hud.draw(canvas, state, bestScore, newBest)
             return
         }
         canvas.drawColor(Color.BLACK)
@@ -349,7 +376,8 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 canvas,
                 cw.toFloat(),
                 ch.toFloat(),
-                state[StateIndex.DASH_COOLDOWN_MS],
+                state[StateIndex.FIRE_COOLDOWN_MS],
+                firePointerId != MotionEvent.INVALID_POINTER_ID,
             )
             weaponRenderer.draw(canvas, state)
             radarRenderer.draw(
@@ -361,10 +389,16 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 ch.toFloat(),
             )
         }
-        hud.draw(canvas, state)
+        hud.draw(canvas, state, bestScore, newBest)
     }
 
-    private fun drawTouchControls(canvas: Canvas, cw: Float, ch: Float, dashCooldownMs: Int) {
+    private fun drawTouchControls(
+        canvas: Canvas,
+        cw: Float,
+        ch: Float,
+        fireCooldownMs: Int,
+        firing: Boolean,
+    ) {
         // Joystick flotante: solo visible mientras se usa.
         if (joyPointerId != MotionEvent.INVALID_POINTER_ID) {
             val radius = ch * JOY_RADIUS_FRACTION
@@ -378,40 +412,51 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             )
         }
 
-        // Botón DASH con cooldown.
-        val radius = ch * DASH_RADIUS_FRACTION
-        val cx = cw - ch * DASH_MARGIN_X_FRACTION
-        val cy = ch - ch * DASH_MARGIN_Y_FRACTION
-        val onCooldown = dashCooldownMs > 0
-        canvas.drawCircle(cx, cy, radius, if (onCooldown) dashCooldownPaint else dashReadyPaint)
-        dashRingPaint.strokeWidth = ch * 0.006f
-        canvas.drawCircle(cx, cy, radius, dashRingPaint)
+        // Botón FIRE con anillo de bombeo durante el cooldown.
+        val radius = ch * FIRE_RADIUS_FRACTION
+        val cx = cw - ch * FIRE_MARGIN_X_FRACTION
+        val cy = ch - ch * FIRE_MARGIN_Y_FRACTION
+        val onCooldown = fireCooldownMs > 0
+        val fill = when {
+            firing -> fireActivePaint
+            onCooldown -> fireCooldownPaint
+            else -> fireReadyPaint
+        }
+        canvas.drawCircle(cx, cy, radius, fill)
+        fireRingPaint.strokeWidth = ch * 0.007f
+        canvas.drawCircle(cx, cy, radius, fireRingPaint)
 
         if (onCooldown) {
-            val readyFraction = 1f - (dashCooldownMs / DASH_COOLDOWN_MS).coerceIn(0f, 1f)
+            val readyFraction = 1f - (fireCooldownMs / FIRE_COOLDOWN_MS).coerceIn(0f, 1f)
             val inset = radius * 0.10f
-            dashArcRect.set(
+            fireArcRect.set(
                 cx - radius + inset,
                 cy - radius + inset,
                 cx + radius - inset,
                 cy + radius - inset,
             )
-            dashArcPaint.strokeWidth = radius * 0.12f
-            canvas.drawArc(dashArcRect, -90f, 360f * readyFraction, false, dashArcPaint)
+            fireArcPaint.strokeWidth = radius * 0.13f
+            canvas.drawArc(fireArcRect, -90f, 360f * readyFraction, false, fireArcPaint)
         }
 
-        dashTextPaint.textSize = radius * 0.40f
-        dashTextPaint.color = if (onCooldown) Color.argb(150, 255, 255, 255) else Color.WHITE
-        val baseline = cy - (dashTextPaint.ascent() + dashTextPaint.descent()) * 0.5f
-        canvas.drawText("DASH", cx, baseline, dashTextPaint)
+        fireTextPaint.textSize = radius * 0.38f
+        fireTextPaint.color = if (onCooldown && !firing) {
+            Color.argb(170, 255, 255, 255)
+        } else {
+            Color.WHITE
+        }
+        val baseline = cy - (fireTextPaint.ascent() + fireTextPaint.descent()) * 0.5f
+        canvas.drawText("FIRE", cx, baseline, fireTextPaint)
     }
 
     // ---------------------------------------------------------------- controles
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (gameOver) {
-            // Con la partida terminada, cualquier toque reinicia (en el hilo de render).
+        if (runEnded) {
+            // Con la run terminada (extracción o derrota), cualquier toque reinicia
+            // en el hilo de render.
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                releaseAllPointers()
                 restartRequested = true
                 performClick()
             }
@@ -457,15 +502,17 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 joyKnobY = 0f
                 inputState.setMove(0f, 0f)
             }
-            InputMapper.isInsideCircle(
+            firePointerId == MotionEvent.INVALID_POINTER_ID && InputMapper.isInsideCircle(
                 x,
                 y,
-                w - h * DASH_MARGIN_X_FRACTION,
-                h - h * DASH_MARGIN_Y_FRACTION,
-                h * DASH_RADIUS_FRACTION,
+                w - h * FIRE_MARGIN_X_FRACTION,
+                h - h * FIRE_MARGIN_Y_FRACTION,
+                h * FIRE_RADIUS_FRACTION,
             ) -> {
-                dashPointerId = id
-                inputState.requestDash()
+                // Pulsar FIRE dispara mientras se mantenga; arrastrar este mismo dedo gira.
+                firePointerId = id
+                fireLastX = x
+                inputState.setFiring(true)
             }
             turnPointerId == MotionEvent.INVALID_POINTER_ID -> {
                 turnPointerId = id
@@ -484,6 +531,11 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             inputState.setMove(v.moveX, v.moveY)
             joyKnobX = v.knobX
             joyKnobY = v.knobY
+        } else if (id == firePointerId) {
+            // Fire-and-drag: el dedo que mantiene FIRE también apunta al arrastrar.
+            val dx = x - fireLastX
+            fireLastX = x
+            if (dx != 0f) inputState.addTurn(InputMapper.fireDragTurn(dx))
         } else if (id == turnPointerId) {
             val dx = x - turnLastX
             turnLastX = x
@@ -499,15 +551,18 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 joyKnobY = 0f
                 inputState.setMove(0f, 0f)
             }
+            firePointerId -> {
+                firePointerId = MotionEvent.INVALID_POINTER_ID
+                inputState.setFiring(false)
+            }
             turnPointerId -> turnPointerId = MotionEvent.INVALID_POINTER_ID
-            dashPointerId -> dashPointerId = MotionEvent.INVALID_POINTER_ID
         }
     }
 
     private fun releaseAllPointers() {
         joyPointerId = MotionEvent.INVALID_POINTER_ID
         turnPointerId = MotionEvent.INVALID_POINTER_ID
-        dashPointerId = MotionEvent.INVALID_POINTER_ID
+        firePointerId = MotionEvent.INVALID_POINTER_ID
         joyKnobX = 0f
         joyKnobY = 0f
         inputState.reset()
@@ -530,12 +585,12 @@ class GameSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         private const val SEED = 0xD3A7
         private const val TAG = "OutrunDeath"
 
-        /** Debe coincidir con `DASH_COOLDOWN_MS` de `core/src/config.rs`. */
-        private const val DASH_COOLDOWN_MS = 900f
+        /** Debe coincidir con `SHOTGUN_COOLDOWN_MS` de `core/src/config.rs`. */
+        private const val FIRE_COOLDOWN_MS = 600f
 
         private const val JOY_RADIUS_FRACTION = 0.14f
-        private const val DASH_RADIUS_FRACTION = 0.11f
-        private const val DASH_MARGIN_X_FRACTION = 0.22f
-        private const val DASH_MARGIN_Y_FRACTION = 0.24f
+        private const val FIRE_RADIUS_FRACTION = 0.11f
+        private const val FIRE_MARGIN_X_FRACTION = 0.22f
+        private const val FIRE_MARGIN_Y_FRACTION = 0.24f
     }
 }

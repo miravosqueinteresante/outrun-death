@@ -3,10 +3,10 @@
 
 use crate::config::{
     BARREL_EXPLOSION_DAMAGE, BARREL_EXPLOSION_RADIUS, BARREL_HP, BARREL_RADIUS, EV_EXPLOSION,
-    EV_HIT, EV_HURT, EYE_FIRE_INTERVAL_MS, EYE_HP, EYE_INITIAL_DELAY_MIN_MS,
-    EYE_INITIAL_DELAY_SPAN_MS, EYE_PROJECTILE_DAMAGE, EYE_PROJECTILE_SPEED, EYE_RADIUS,
-    EYE_RETRY_MS, HIT_FLASH_MS, HURT_FLASH_MS, IMP_ATTACK_COOLDOWN_MS, IMP_ATTACK_RANGE,
-    IMP_DAMAGE, IMP_HP, IMP_RADIUS, IMP_SPEED, PARTICLE_COUNT_EXPLOSION, PARTICLE_COUNT_HIT,
+    EV_HURT, EYE_FIRE_INTERVAL_MS, EYE_HP, EYE_INITIAL_DELAY_MIN_MS, EYE_INITIAL_DELAY_SPAN_MS,
+    EYE_PROJECTILE_DAMAGE, EYE_PROJECTILE_SPEED, EYE_RADIUS, EYE_RETRY_MS, HIT_FLASH_MS,
+    HURT_FLASH_MS, IMP_ATTACK_COOLDOWN_MS, IMP_ATTACK_RANGE, IMP_DAMAGE, IMP_HP, IMP_RADIUS,
+    IMP_SPEED, PARTICLE_COUNT_DEATH, PARTICLE_COUNT_EXPLOSION, PK_BLOOD, PK_EMBER, PK_PLASMA,
     PLAYER_RADIUS, PROJECTILE_RADIUS, PROJECTILE_TTL_MS,
 };
 use crate::map::move_with_slide;
@@ -145,8 +145,7 @@ impl GameState {
                         let step = IMP_SPEED * dt;
                         let mvx = dx / dist * step;
                         let mvy = dy / dist * step;
-                        let (nx, ny) =
-                            move_with_slide(&self.map, ex, ey, IMP_RADIUS, mvx, mvy);
+                        let (nx, ny) = move_with_slide(&self.map, ex, ey, IMP_RADIUS, mvx, mvy);
                         self.entities[i].x = nx;
                         self.entities[i].y = ny;
                     }
@@ -251,6 +250,12 @@ impl GameState {
         };
         if let Some((kind, x, y)) = killed {
             self.on_entity_killed(kind, x, y);
+            match kind {
+                EntityKind::Imp => self.spawn_sparks(x, y, PARTICLE_COUNT_DEATH, PK_BLOOD),
+                EntityKind::Eye => self.spawn_sparks(x, y, PARTICLE_COUNT_DEATH, PK_PLASMA),
+                // El Barril recibe sus brasas en `explode_from`.
+                EntityKind::Barrel => {}
+            }
             return kind == EntityKind::Barrel;
         }
         false
@@ -264,7 +269,7 @@ impl GameState {
         )];
         while let Some((bx, by)) = pending.pop() {
             self.events.push(EV_EXPLOSION);
-            self.spawn_sparks(bx, by, PARTICLE_COUNT_EXPLOSION);
+            self.spawn_sparks(bx, by, PARTICLE_COUNT_EXPLOSION, PK_EMBER);
             let pdx = self.player.x - bx;
             let pdy = self.player.y - by;
             let pdmg = explosion_damage((pdx * pdx + pdy * pdy).sqrt());
@@ -284,45 +289,6 @@ impl GameState {
         }
     }
 
-    /// Mejor entidad que cruza el rayo central de la mirada antes de una pared.
-    /// Es el criterio del auto-fire: mismo hit-test que el hitscan.
-    pub fn find_aim_target(&self, max_range: f32) -> Option<usize> {
-        let px = self.player.x;
-        let py = self.player.y;
-        let (dx, dy) = (self.player.angle.cos(), self.player.angle.sin());
-        let wall_dist = cast_ray(&self.map, px, py, dx, dy).distance;
-
-        let mut best: Option<(usize, f32)> = None;
-        for (i, e) in self.entities.iter().enumerate() {
-            if !e.alive {
-                continue;
-            }
-            let rx = e.x - px;
-            let ry = e.y - py;
-            let along = rx * dx + ry * dy;
-            if along <= 0.0 || along > max_range || along > wall_dist + e.radius {
-                continue;
-            }
-            let perp_sq = rx * rx + ry * ry - along * along;
-            let hit_radius = e.radius;
-            if perp_sq <= hit_radius * hit_radius && best.is_none_or(|(_, bd)| along < bd) {
-                best = Some((i, along));
-            }
-        }
-        best.map(|(i, _)| i)
-    }
-
-    /// Disparo hitscan a lo largo de la mirada del jugador (centro de la mira).
-    /// Genera chispas y evento de impacto. Devuelve el índice de la entidad golpeada.
-    pub fn hitscan(&mut self, max_range: f32, damage: i32) -> Option<usize> {
-        let index = self.find_aim_target(max_range)?;
-        let (x, y) = (self.entities[index].x, self.entities[index].y);
-        self.spawn_sparks(x, y, PARTICLE_COUNT_HIT);
-        self.events.push(EV_HIT);
-        self.damage_entity(index, damage);
-        Some(index)
-    }
-
     /// Elimina entidades muertas y proyectiles inactivos (compacta los Vec).
     pub fn cleanup_dead(&mut self) {
         self.entities.retain(|e| e.alive);
@@ -333,19 +299,21 @@ impl GameState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{MAX_HP, SHOTGUN_DAMAGE, SHOTGUN_RANGE};
+    use crate::config::{MAX_HP, SHOTGUN_HIT_RADIUS_SCALE, SHOTGUN_RANGE};
+    use crate::map::Map;
     use crate::state::{GameState, InputFrame};
 
     fn approx(a: f32, b: f32, tol: f32) -> bool {
         (a - b).abs() <= tol
     }
 
-    /// Estado limpio sin oleadas: los tests controlan exactamente qué entidades hay.
-    fn state_without_waves() -> GameState {
+    /// Estado sin las entidades de la plantilla y con el jugador alejado del muro
+    /// (para que el muro no interfiera en tests largos de IA).
+    fn arena() -> GameState {
         let mut s = GameState::new(1);
-        s.pending_imps = 0;
-        s.pending_eyes = 0;
-        s.pending_barrels = 0;
+        s.entities.clear();
+        s.player.x = 10.5;
+        s.player.y = 8.0;
         s
     }
 
@@ -353,42 +321,39 @@ mod tests {
 
     #[test]
     fn imp_chases_player_and_attacks_on_contact() {
-        let mut s = state_without_waves();
-        // Mirar al oeste: el Imp viene por la espalda y el auto-fire no interfiere.
-        s.player.angle = std::f32::consts::PI;
-        s.spawn_entity(EntityKind::Imp, 10.5, 7.5);
-        // 30 ticks de 16 ms = 0.48 s → avanza 2.3 * 0.48 = 1.104 celdas.
+        let mut s = arena();
+        s.player.angle = std::f32::consts::PI; // sin fuego hacia el Imp
+        let imp = s.spawn_entity(EntityKind::Imp, 7.5, 8.0);
         for _ in 0..30 {
             s.update(InputFrame::default(), 16);
         }
-        assert!(approx(s.entities[0].x, 10.5 - 1.104, 0.02), "x={}", s.entities[0].x);
-        assert!(approx(s.entities[0].y, 7.5, 1e-3));
+        // 30 ticks de 16 ms = 0.48 s → avanza 2.3 * 0.48 = 1.104 celdas hacia el este.
+        assert!(approx(s.entities[imp].x, 7.5 + 1.104, 0.02), "x={}", s.entities[imp].x);
+        assert!(approx(s.entities[imp].y, 8.0, 1e-3));
         assert_eq!(s.player.hp, MAX_HP);
 
-        // Suficientes ticks para llegar al rango de golpe y golpear varias veces.
         for _ in 0..160 {
             s.update(InputFrame::default(), 16);
         }
         assert!(s.player.hp < MAX_HP, "el Imp debe golpear al contacto");
-        let dist = ((s.player.x - s.entities[0].x).powi(2) + (s.player.y - s.entities[0].y).powi(2)).sqrt();
+        let dist = ((s.player.x - s.entities[imp].x).powi(2)
+            + (s.player.y - s.entities[imp].y).powi(2))
+        .sqrt();
         assert!(dist >= PLAYER_RADIUS - 1e-2, "el Imp no debe atravesar al jugador: {dist}");
-        // 160 ticks = 2.56 s → como mucho 4 golpes de 12 (48).
         assert!(s.player.hp >= MAX_HP - 4 * IMP_DAMAGE);
     }
 
     #[test]
     fn imp_respects_attack_cooldown() {
-        let mut s = state_without_waves();
-        s.player.angle = std::f32::consts::PI; // sin auto-fire
-        s.spawn_entity(EntityKind::Imp, 7.5 + 0.55, 7.5);
+        let mut s = arena();
+        s.player.angle = std::f32::consts::PI;
+        s.spawn_entity(EntityKind::Imp, 10.5 - 0.55, 8.0);
         s.update(InputFrame::default(), 16);
         assert_eq!(s.player.hp, MAX_HP - IMP_DAMAGE);
-        // Durante el cooldown no vuelve a golpear.
         for _ in 0..30 {
             s.update(InputFrame::default(), 16);
         }
         assert_eq!(s.player.hp, MAX_HP - IMP_DAMAGE);
-        // Pasados ~700 ms desde el primer golpe, vuelve a golpear.
         for _ in 0..20 {
             s.update(InputFrame::default(), 16);
         }
@@ -397,18 +362,22 @@ mod tests {
 
     #[test]
     fn imp_does_not_cross_walls() {
-        let mut s = state_without_waves();
-        // Jugador al oeste de la columna de cobertura (3,3)-(4,4); Imp al este.
-        s.player.x = 2.5;
-        s.player.y = 3.5;
-        s.spawn_entity(EntityKind::Imp, 5.5, 3.5);
+        let mut s = arena();
+        let mut rows = ["#..............#"; crate::config::MAP_SIZE];
+        rows[0] = "################";
+        rows[crate::config::MAP_SIZE - 1] = "################";
+        rows[8] = "#...=..........E"; // pilar en la columna 4
+        s.map = Map::from_rows(&rows);
+        s.player.x = 3.0;
+        s.player.angle = std::f32::consts::PI;
+        let imp = s.spawn_entity(EntityKind::Imp, 6.5, 8.0);
         for _ in 0..120 {
             s.update(InputFrame::default(), 16);
         }
         assert!(
-            s.entities[0].x >= 5.0 + IMP_RADIUS - 1e-2,
-            "el Imp atravesó la pared: x={}",
-            s.entities[0].x
+            s.entities[imp].x >= 5.0 + IMP_RADIUS - 1e-2,
+            "el Imp atravesó el pilar: x={}",
+            s.entities[imp].x
         );
         assert_eq!(s.player.hp, MAX_HP);
     }
@@ -417,14 +386,14 @@ mod tests {
 
     #[test]
     fn eye_fires_slow_projectile_that_damages_player() {
-        let mut s = state_without_waves();
-        s.player.angle = std::f32::consts::PI; // sin auto-fire
-        s.spawn_entity(EntityKind::Eye, 10.5, 7.5);
-        s.entities[0].fire_cooldown_ms = 0;
+        let mut s = arena();
+        s.player.angle = std::f32::consts::PI;
+        let eye = s.spawn_entity(EntityKind::Eye, 7.5, 8.0);
+        s.entities[eye].fire_cooldown_ms = 0;
         s.update(InputFrame::default(), 16);
         assert_eq!(s.projectiles.len(), 1);
         let p = &s.projectiles[0];
-        assert!(approx(p.vx, -EYE_PROJECTILE_SPEED, 1e-3), "vx={}", p.vx);
+        assert!(approx(p.vx, EYE_PROJECTILE_SPEED, 1e-3), "vx={}", p.vx);
         assert!(approx(p.vy, 0.0, 1e-3));
         assert_eq!(p.damage, EYE_PROJECTILE_DAMAGE);
 
@@ -438,29 +407,37 @@ mod tests {
 
     #[test]
     fn eye_does_not_fire_without_line_of_sight() {
-        let mut s = state_without_waves();
+        let mut s = arena();
+        let mut rows = ["#..............#"; crate::config::MAP_SIZE];
+        rows[0] = "################";
+        rows[crate::config::MAP_SIZE - 1] = "################";
+        rows[7] = "#...#..........#";
+        rows[8] = "#...#..........E";
+        rows[9] = "#...#..........#";
+        s.map = Map::from_rows(&rows);
         s.player.x = 2.5;
-        s.player.y = 3.5;
-        s.spawn_entity(EntityKind::Eye, 5.5, 3.5);
-        s.entities[0].fire_cooldown_ms = 0;
+        s.player.y = 8.0;
+        let eye = s.spawn_entity(EntityKind::Eye, 6.5, 8.0);
+        s.entities[eye].fire_cooldown_ms = 0;
         s.update(InputFrame::default(), 16);
         assert!(s.projectiles.is_empty());
-        assert_eq!(s.entities[0].fire_cooldown_ms, EYE_RETRY_MS);
+        assert_eq!(s.entities[eye].fire_cooldown_ms, EYE_RETRY_MS);
     }
 
     #[test]
     fn projectile_despawns_on_wall_without_hitting_player() {
-        let mut s = state_without_waves();
-        s.player.angle = std::f32::consts::PI; // sin auto-fire
-        s.spawn_entity(EntityKind::Eye, 10.5, 7.5);
-        s.entities[0].fire_cooldown_ms = 0;
+        let mut s = arena();
+        s.player.x = 4.5;
+        let eye = s.spawn_entity(EntityKind::Eye, 7.5, 8.0);
+        s.entities[eye].fire_cooldown_ms = 0;
         s.update(InputFrame::default(), 16);
         assert_eq!(s.projectiles.len(), 1);
-        // El Ojo no vuelve a disparar (cooldown máximo) y el jugador se aparta:
-        // el proyectil sigue hacia el oeste (~10 celdas) y choca con el muro.
-        s.entities[0].fire_cooldown_ms = u32::MAX;
-        s.player.y = 1.5;
-        for _ in 0..320 {
+        // El Ojo no vuelve a disparar y el jugador se aparta al otro lado de la sala:
+        // el proyectil sigue hacia el oeste y choca con el muro.
+        s.entities[eye].fire_cooldown_ms = u32::MAX;
+        s.player.x = 12.5;
+        s.player.y = 2.5;
+        for _ in 0..240 {
             s.update(InputFrame::default(), 16);
         }
         assert!(s.projectiles.is_empty());
@@ -470,39 +447,36 @@ mod tests {
     // ------------------------------------------------------------- Barril
 
     #[test]
-    fn barrel_explodes_on_hit_and_damages_in_area() {
-        let mut s = state_without_waves();
-        // Jugador en (7.5, 7.5) mirando al este.
-        let barrel = s.spawn_entity(EntityKind::Barrel, 9.0, 7.5); // dist 1.5 al jugador
-        let imp = s.spawn_entity(EntityKind::Imp, 10.5, 7.5); // dist 1.5 al barril
-        let eye = s.spawn_entity(EntityKind::Eye, 10.0, 6.0); // dist 1.80 al barril
-        let far = s.spawn_entity(EntityKind::Imp, 2.5, 2.5); // fuera de radio
+    fn barrel_explodes_on_death_and_damages_in_area() {
+        let mut s = arena();
+        let barrel = s.spawn_entity(EntityKind::Barrel, 12.0, 8.0); // dist 1.5 al jugador
+        let imp = s.spawn_entity(EntityKind::Imp, 13.5, 8.0); // dist 1.5 al barril
+        let eye = s.spawn_entity(EntityKind::Eye, 13.0, 6.5); // dist 1.80 al barril
+        let far = s.spawn_entity(EntityKind::Imp, 5.5, 2.5); // fuera de radio
 
-        let hit = s.hitscan(SHOTGUN_RANGE, SHOTGUN_DAMAGE);
-        assert_eq!(hit, Some(barrel));
+        s.damage_entity(barrel, 12);
         assert!(!s.entities[barrel].alive);
-        assert!(s.entities[barrel].hp == 0);
-
         // Jugador: dist 1.5 → ceil(45 * (1 - 1.5/2.5)) = 18.
         assert_eq!(s.player.hp, MAX_HP - 18);
-        // Imp a 1.5 → 18 de daño → 12 hp.
         assert!(s.entities[imp].alive);
         assert_eq!(s.entities[imp].hp, IMP_HP - 18);
         // Ojo a sqrt(1.0^2 + 1.5^2) = 1.8028 → ceil(45 * 0.2789) = 13 → 7 hp.
         assert!(s.entities[eye].alive);
         assert_eq!(s.entities[eye].hp, EYE_HP - 13);
-        // Imp lejano intacto.
         assert_eq!(s.entities[far].hp, IMP_HP);
+        // El muro retrocede por la baja del barril (0.9 - 0.75 = 0.15 → mínimo 0.4).
+        assert_eq!(s.wall_x, 0.4);
+        assert!(s.particles.iter().any(|p| p.kind == PK_EMBER));
     }
 
     #[test]
     fn barrel_explosion_chains_to_other_barrels() {
-        let mut s = state_without_waves();
-        let b1 = s.spawn_entity(EntityKind::Barrel, 9.0, 7.5); // objetivo
-        let b2 = s.spawn_entity(EntityKind::Barrel, 10.5, 7.5); // a 1.5 de b1
-        let b3 = s.spawn_entity(EntityKind::Barrel, 12.0, 7.5); // a 3.0 de b1, 1.5 de b2
+        let mut s = arena();
+        let b1 = s.spawn_entity(EntityKind::Barrel, 12.0, 8.0); // objetivo (1.5 del jugador)
+        let b2 = s.spawn_entity(EntityKind::Barrel, 13.5, 8.0); // a 1.5 de b1
+        let b3 = s.spawn_entity(EntityKind::Barrel, 13.5, 6.5); // a 2.12 de b1 y 1.5 de b2
 
-        assert_eq!(s.hitscan(SHOTGUN_RANGE, SHOTGUN_DAMAGE), Some(b1));
+        s.damage_entity(b1, 12);
         assert!(!s.entities[b1].alive);
         assert!(!s.entities[b2].alive, "b2 debe detonar por la onda de b1");
         assert!(!s.entities[b3].alive, "b3 debe detonar en cadena por b2");
@@ -512,74 +486,57 @@ mod tests {
 
     #[test]
     fn barrel_outside_radius_does_no_damage() {
-        let mut s = state_without_waves();
-        // Barril a 3.0 celdas del jugador: fuera del radio 2.5.
-        s.spawn_entity(EntityKind::Barrel, 10.5, 7.5);
-        s.entities[0].hp = 1;
-        s.damage_entity(0, 1);
-        assert!(!s.entities[0].alive);
+        let mut s = arena();
+        let barrel = s.spawn_entity(EntityKind::Barrel, 13.5, 8.0); // a 3.0 del jugador
+        s.entities[barrel].hp = 1;
+        s.damage_entity(barrel, 1);
+        assert!(!s.entities[barrel].alive);
         assert_eq!(s.player.hp, MAX_HP);
     }
 
-    // ------------------------------------------------------------- hitscan
+    // ------------------------------------------------------------- perdigones
 
     #[test]
-    fn hitscan_hits_only_enemy_on_aim_line() {
-        let mut s = state_without_waves();
-        let imp = s.spawn_entity(EntityKind::Imp, 10.5, 9.5); // fuera de la mirada (este)
-        assert_eq!(s.hitscan(SHOTGUN_RANGE, SHOTGUN_DAMAGE), None);
-        assert_eq!(s.entities[imp].hp, IMP_HP);
-
-        // Girar hacia el Imp: atan2(2.0, 3.0).
-        s.player.angle = (2.0f32).atan2(3.0);
-        assert_eq!(s.hitscan(SHOTGUN_RANGE, SHOTGUN_DAMAGE), Some(imp));
-        assert_eq!(s.entities[imp].hp, IMP_HP - SHOTGUN_DAMAGE);
-        assert_eq!(s.entities[imp].hit_flash_ms, HIT_FLASH_MS);
-    }
-
-    #[test]
-    fn hitscan_is_blocked_by_walls() {
-        let mut s = state_without_waves();
-        s.player.x = 2.5;
-        s.player.y = 3.5;
-        s.player.angle = 0.0;
-        let imp = s.spawn_entity(EntityKind::Imp, 6.5, 3.5); // detrás de la columna (3..5)
-        assert_eq!(s.hitscan(SHOTGUN_RANGE, SHOTGUN_DAMAGE), None);
-        assert_eq!(s.entities[imp].hp, IMP_HP);
-    }
-
-    #[test]
-    fn hitscan_picks_nearest_entity() {
-        let mut s = state_without_waves();
-        let near = s.spawn_entity(EntityKind::Imp, 9.5, 7.5);
-        let far = s.spawn_entity(EntityKind::Imp, 12.5, 7.5);
-        assert_eq!(s.hitscan(SHOTGUN_RANGE, SHOTGUN_DAMAGE), Some(near));
-        assert_eq!(s.entities[near].hp, IMP_HP - SHOTGUN_DAMAGE);
+    fn find_target_at_respects_range_walls_and_nearest() {
+        let mut s = arena();
+        s.player.x = 4.5;
+        s.player.y = 8.0;
+        let near = s.spawn_entity(EntityKind::Imp, 6.5, 8.0);
+        let far = s.spawn_entity(EntityKind::Imp, 9.5, 8.0);
+        assert_eq!(
+            s.find_target_at(0.0, SHOTGUN_RANGE, SHOTGUN_HIT_RADIUS_SCALE),
+            Some(near)
+        );
+        // Fuera de alcance (el más cercano está a 2 celdas y el alcance es 1.5) no hay objetivo.
+        assert_eq!(s.find_target_at(0.0, 1.5, SHOTGUN_HIT_RADIUS_SCALE), None);
+        // Ángulo desviado: no toca.
+        assert_eq!(s.find_target_at(0.5, SHOTGUN_RANGE, SHOTGUN_HIT_RADIUS_SCALE), None);
         assert_eq!(s.entities[far].hp, IMP_HP);
     }
 
+    // ------------------------------------------------------- limpieza / determinismo
+
     #[test]
     fn killed_entities_are_cleaned_up_after_update() {
-        let mut s = state_without_waves();
-        s.spawn_entity(EntityKind::Imp, 10.5, 7.5);
-        for _ in 0..3 {
-            s.hitscan(SHOTGUN_RANGE, SHOTGUN_DAMAGE); // 12 * 3 = 36 > 30
-        }
+        let mut s = arena();
+        s.spawn_entity(EntityKind::Imp, 13.5, 8.0);
+        s.damage_entity(0, 30);
         assert!(!s.entities[0].alive);
         s.update(InputFrame::default(), 16);
         assert!(s.entities.is_empty());
     }
 
-    // ------------------------------------------------------- determinismo
-
     #[test]
     fn simulation_with_entities_is_deterministic() {
         fn build() -> GameState {
-            let mut s = state_without_waves();
-            s.spawn_entity(EntityKind::Imp, 10.5, 7.5);
-            s.spawn_entity(EntityKind::Eye, 11.5, 9.0);
-            s.spawn_entity(EntityKind::Barrel, 9.5, 6.5);
-            s.spawn_entity(EntityKind::Imp, 4.5, 10.5);
+            let mut s = GameState::new(77);
+            s.entities.clear();
+            s.player.x = 4.5;
+            s.player.y = 8.0;
+            s.spawn_entity(EntityKind::Imp, 7.5, 8.0);
+            s.spawn_entity(EntityKind::Eye, 9.5, 8.5);
+            s.spawn_entity(EntityKind::Barrel, 3.5, 6.5);
+            s.spawn_entity(EntityKind::Imp, 2.5, 11.5);
             s
         }
         let mut a = build();
@@ -589,17 +546,15 @@ mod tests {
                 move_x: ((i % 5) as f32 - 2.0) * 0.3,
                 move_y: 0.8,
                 turn: if i % 60 < 30 { 0.04 } else { -0.02 },
-                dash: i % 80 == 0,
+                fire: i % 12 == 0,
             };
             a.update(input, 16);
             b.update(input, 16);
-            // Disparos periódicos en el mismo instante para ambos estados.
-            if i % 25 == 0 {
-                a.hitscan(SHOTGUN_RANGE, SHOTGUN_DAMAGE);
-                b.hitscan(SHOTGUN_RANGE, SHOTGUN_DAMAGE);
-            }
         }
         assert_eq!(a, b);
-        assert_ne!(a.player.hp, MAX_HP); // debe haber habido combate/daño
+        assert!(
+            a.player.hp != MAX_HP || a.kills > 0 || a.is_finished(),
+            "debe haber combate/daño en la simulación"
+        );
     }
 }

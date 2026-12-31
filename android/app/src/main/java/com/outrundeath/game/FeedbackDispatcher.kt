@@ -3,16 +3,40 @@ package com.outrundeath.game
 import android.content.Context
 import java.util.concurrent.LinkedBlockingQueue
 
-/** Códigos de evento del núcleo Rust (`EV_*` en `core/src/config.rs`). */
+/** Códigos de evento del núcleo Rust (`EV_*` en `core/src/config.rs`, contrato v0.2). */
 object GameEvents {
     const val SHOT = 1
     const val HIT = 2
     const val EXPLOSION = 3
     const val HURT = 4
-    const val DASH = 5
-    const val PICKUP = 6
+    const val PICKUP = 5
+    const val SECTOR_CLEAR = 6
     const val GAME_OVER = 7
-    const val WAVE = 8
+    const val EXTRACT = 8
+    const val COUNT = 8
+
+    /** Pista de [SfxGen] para un evento (-1 si el evento no tiene sonido). */
+    fun soundFor(event: Int): Int = when (event) {
+        SHOT -> SfxGen.SHOT
+        HIT -> SfxGen.HIT
+        EXPLOSION -> SfxGen.EXPLOSION
+        HURT -> SfxGen.HURT
+        PICKUP -> SfxGen.PICKUP
+        SECTOR_CLEAR -> SfxGen.SECTOR_CLEAR
+        GAME_OVER -> SfxGen.GAME_OVER
+        EXTRACT -> SfxGen.EXTRACT
+        else -> -1
+    }
+
+    /** Duración del pulso háptico en ms (0 = sin vibración). */
+    fun hapticMs(event: Int): Long = when (event) {
+        SHOT -> 10L
+        EXPLOSION -> 24L
+        HURT -> 30L
+        GAME_OVER -> 60L
+        EXTRACT -> 40L
+        else -> 0L
+    }
 }
 
 /**
@@ -78,30 +102,9 @@ class FeedbackDispatcher(context: Context) {
     }
 
     private fun dispatch(event: Int, audio: AudioSynth, haptics: Haptics) {
-        when (event) {
-            GameEvents.SHOT -> {
-                audio.play(SfxGen.SHOT)
-                haptics.pulse(10L)
-            }
-            GameEvents.HIT -> audio.play(SfxGen.HIT)
-            GameEvents.EXPLOSION -> {
-                audio.play(SfxGen.EXPLOSION)
-                haptics.pulse(24L)
-            }
-            GameEvents.HURT -> {
-                audio.play(SfxGen.HURT)
-                haptics.pulse(30L)
-            }
-            GameEvents.DASH -> {
-                audio.play(SfxGen.DASH)
-                haptics.pulse(12L)
-            }
-            GameEvents.PICKUP -> audio.play(SfxGen.PICKUP)
-            GameEvents.WAVE -> audio.play(SfxGen.WAVE)
-            GameEvents.GAME_OVER -> {
-                audio.play(SfxGen.GAME_OVER)
-                haptics.pulse(60L)
-            }
-        }
+        val sound = GameEvents.soundFor(event)
+        if (sound >= 0) audio.play(sound)
+        val haptic = GameEvents.hapticMs(event)
+        if (haptic > 0L) haptics.pulse(haptic)
     }
 }
