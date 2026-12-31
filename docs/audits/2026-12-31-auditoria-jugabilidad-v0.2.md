@@ -459,3 +459,7 @@ No hay backend de analítica; se puede instrumentar en local sin tocar la red:
 - Ruta temporal: `C:\Users\pc\AppData\Local\Temp\opencode\outrun-audit\` (`Cargo.toml` con dependencia path a `core`, `src/main.rs`).
 - Secciones del harness: **A** TTK estático y sensibilidad angular; **B** primeros 3 s y perfiles de retardo de FIRE; **C** paso recto por sector y atasco S2; **D** bots D1–D5; **E** empuje del muro según momento de la baja; **F** píxeles y paleta del muro; **G** fix `y=8.5` en S2/S4; **H** cadena barril+Imp; **I** modelo geométrico de armas A/B/C/actual; **J** fórmulas de muro actual/W1/W2/W3.
 - Salida completa: `output3.txt` (A–F) y `output4.txt` (A–J) en la misma carpeta temporal. El repositorio del juego no fue modificado por esta auditoría salvo este informe.
+
+### Anexo de métodos externos
+
+- [`2026-12-31-anexo-awesome-gamedev-skills.md`](2026-12-31-anexo-awesome-gamedev-skills.md): evaluación de `awesome-gamedev-agent-skills` y traducción de sus técnicas (cadencia sin deriva, TTK como test, telegrafía, deadzone/buffer táctil, shake por trauma, accesibilidad, audio, presupuesto de frames) a criterios verificables de v0.3.
